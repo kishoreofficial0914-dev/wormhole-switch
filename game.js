@@ -112,6 +112,7 @@
   });
 
   let floatingTexts = [];
+  let selectionRipples = [];
 
   // Background planets positioned in the central space area
   const planets = [
@@ -204,6 +205,7 @@
     asteroids = [];
     particles = [];
     floatingTexts = [];
+    selectionRipples = [];
     spawnTimer = 0;
 
     for (let i = 0; i < 4; i++) spawnOrb();
@@ -280,28 +282,56 @@
     }
   }
 
-  function warpToPortal(index) {
-    if (state.mode !== "playing" || state.warpCooldown > 0) return;
-    if (state.energy < 10) return;
+  function selectPortal(index) {
+    if (state.mode !== "playing") return;
     const target = portals[index];
     if (!target) return;
 
     const prevPortal = portals[state.activePortalIndex];
-    emitBurst(ship.x, ship.y, prevPortal.color, 18, 140);
+    state.activePortalIndex = index;
+    state.warpCooldown = 0.2;
+    state.shake = 3.5;
 
-    // Align ship with the target wormhole on the left lane for a clean switch
+    // Align ship with the selected wormhole on the left lane
     ship.y = target.y;
     ship.vy *= 0.25;
-    ship.invuln = Math.max(ship.invuln, 0.3);
+    ship.invuln = Math.max(ship.invuln, 0.25);
 
-    state.activePortalIndex = index;
-    state.energy = Math.max(0, state.energy - 10);
-    state.warpCooldown = 0.28;
-    state.shake = 4;
-
+    // Visual feedback: ripple ring, particle burst, and floating label
+    selectionRipples.push({
+      x: target.x,
+      y: target.y,
+      r: target.radius * 0.85,
+      maxR: target.radius * 2.2,
+      color: target.accent,
+      life: 0.45,
+      maxLife: 0.45,
+    });
     emitBurst(target.x, target.y, target.color, 20, 150);
-    emitBurst(ship.x, ship.y, target.color, 18, 130);
+    if (prevPortal.id !== target.id) {
+      emitBurst(ship.x, ship.y, target.color, 14, 115);
+    }
+    floatingTexts.push({
+      x: target.x,
+      y: target.y - target.radius - 16,
+      text: `SELECTED #${target.number}`,
+      color: target.accent,
+      life: 0.75,
+    });
+
+    updateBadgeHighlight();
     syncHUD();
+  }
+
+  function updateBadgeHighlight() {
+    const badges = document.querySelectorAll(".footer-hint .badge");
+    badges.forEach((b, i) => {
+      b.classList.toggle("selected", i === state.activePortalIndex);
+    });
+  }
+
+  function warpToPortal(index) {
+    selectPortal(index);
   }
 
   function switchNextPortal() {
@@ -347,6 +377,14 @@
       ft.y -= 28 * dt;
       ft.life -= dt;
       if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    for (let i = selectionRipples.length - 1; i >= 0; i--) {
+      const rp = selectionRipples[i];
+      rp.life -= dt;
+      const t = 1 - Math.max(0, rp.life / rp.maxLife);
+      rp.r = portals[state.activePortalIndex].radius * 0.85 + (rp.maxR - portals[state.activePortalIndex].radius * 0.85) * t;
+      if (rp.life <= 0) selectionRipples.splice(i, 1);
     }
 
     if (state.mode !== "playing") return;
@@ -692,21 +730,40 @@
       ctx.textBaseline = "alphabetic";
 
       if (isActive) {
+        ctx.save();
+        ctx.rotate(-state.time * 1.4);
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 12;
+        ctx.setLineDash([7, 6]);
         ctx.beginPath();
-        ctx.arc(0, 0, r * 1.2, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 1.24, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.restore();
       }
 
       ctx.font = "700 11px 'Segoe UI', sans-serif";
       ctx.fillStyle = p.color;
-      ctx.fillText(p.name, 0, r + 18);
+      ctx.fillText(isActive ? `${p.name} · SELECTED` : p.name, 0, r + 18);
 
       ctx.restore();
     }
+  }
+
+  function drawSelectionRipples() {
+    ctx.save();
+    for (const rp of selectionRipples) {
+      ctx.globalAlpha = Math.max(0, rp.life / rp.maxLife);
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   function drawOrbs() {
@@ -829,6 +886,7 @@
     drawBackground();
     drawZoneGuides();
     drawPortals();
+    drawSelectionRipples();
     drawOrbs();
     drawAsteroids();
     drawParticles();
@@ -878,6 +936,14 @@
       ft.y -= 28 * dt;
       ft.life -= dt;
       if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    for (let i = selectionRipples.length - 1; i >= 0; i--) {
+      const rp = selectionRipples[i];
+      rp.life -= dt;
+      const t = 1 - Math.max(0, rp.life / rp.maxLife);
+      rp.r = portals[state.activePortalIndex].radius * 0.85 + (rp.maxR - portals[state.activePortalIndex].radius * 0.85) * t;
+      if (rp.life <= 0) selectionRipples.splice(i, 1);
     }
 
     if (state.mode !== "playing") return;

@@ -241,6 +241,13 @@ button#startBtn:hover {
   border-radius: 999px;
   font-weight: 600;
   font-size: 0.72rem;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.badge.selected {
+  color: #ffffff !important;
+  transform: scale(1.06);
+  box-shadow: 0 0 12px currentColor;
 }
 
 .badge.alpha {
