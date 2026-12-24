@@ -22,6 +22,7 @@
     { id: "arrow", label: "ARROW", color: "#a78bfa", glyph: "▲" },
     { id: "star", label: "STAR", color: "#facc15", glyph: "★" },
   ];
+  const POWER_INDICATOR_COLORS = ["#fb7185", "#60a5fa", "#a78bfa", "#facc15", "#34d399"];
 
   const state = {
     mode: "title", // "title" | "playing" | "gameover"
@@ -399,20 +400,6 @@
       [otherTypes[i], otherTypes[j]] = [otherTypes[j], otherTypes[i]];
     }
     let otherIdx = 0;
-    if (state.level >= 2) {
-      for (const sw of envSwitches) {
-        if (
-          mx >= sw.x - sw.w / 2 &&
-          mx <= sw.x + sw.w / 2 &&
-          my >= sw.y - sw.h / 2 &&
-          my <= sw.y + sw.h / 2
-        ) {
-          if (sw.id === "power") triggerPowerSwitch();
-          else triggerGravitySwitch();
-          return;
-        }
-      }
-    }
 
     for (const p of portals) {
       if (p.id === safePortalId) {
@@ -435,10 +422,15 @@
     return state.gravityInverted ? !matches : matches;
   }
 
+  function getIndicatorColor(indicatorIndex) {
+    return state.powerBoost
+      ? POWER_INDICATOR_COLORS[indicatorIndex]
+      : INDICATOR_TYPES[indicatorIndex].color;
+  }
+
   function triggerPowerSwitch() {
     if (state.mode !== "playing" || state.level < 2) return;
     state.powerBoost = !state.powerBoost;
-    shuffleRuleAndIndicators(true);
     playSafeSound();
     emitBurst(envSwitches[0].x, envSwitches[0].y, "#2de2e6", 18, 120);
     floatingTexts.push({
@@ -548,7 +540,7 @@
       floatingTexts.push({
         x: target.x,
         y: target.y - target.radius - 16,
-        text: `NEED ${rule.glyph} ${rule.label}!`,
+        text: `${state.gravityInverted ? "AVOID" : "NEED"} ${rule.glyph} ${rule.label}!`,
         color: "#fb7185",
         life: 0.9,
       });
@@ -589,21 +581,6 @@
 
   function update(dt) {
     state.time += dt;
-
-    if (state.level >= 2) {
-      for (const sw of envSwitches) {
-        if (
-          mx >= sw.x - sw.w / 2 &&
-          mx <= sw.x + sw.w / 2 &&
-          my >= sw.y - sw.h / 2 &&
-          my <= sw.y + sw.h / 2
-        ) {
-          if (sw.id === "power") triggerPowerSwitch();
-          else triggerGravitySwitch();
-          return;
-        }
-      }
-    }
 
     for (const p of portals) {
       p.angle += p.speed * dt;
@@ -716,22 +693,7 @@
 
     // Spaceship-to-portal collision detection
     if (state.warpCooldown <= 0) {
-      if (state.level >= 2) {
-      for (const sw of envSwitches) {
-        if (
-          mx >= sw.x - sw.w / 2 &&
-          mx <= sw.x + sw.w / 2 &&
-          my >= sw.y - sw.h / 2 &&
-          my <= sw.y + sw.h / 2
-        ) {
-          if (sw.id === "power") triggerPowerSwitch();
-          else triggerGravitySwitch();
-          return;
-        }
-      }
-    }
-
-    for (const p of portals) {
+      for (const p of portals) {
         const dist = Math.hypot(ship.x - p.x, ship.y - p.y);
         if (dist < ship.radius + p.radius * 0.82) {
           const isNew = p.id !== state.activePortalIndex;
@@ -740,7 +702,7 @@
           state.shake = 6;
           ship.invuln = Math.max(ship.invuln, 0.45);
 
-          const isSafe = p.indicatorIndex === state.safeRuleIndex;
+          const isSafe = isPortalSafe(p);
           const bonus = isSafe ? 35 * state.level : 0;
 
           if (isSafe) {
@@ -944,21 +906,6 @@
     ctx.fillRect(0, 0, W, H);
 
     // Subtle nebulae behind the right-side wormholes
-    if (state.level >= 2) {
-      for (const sw of envSwitches) {
-        if (
-          mx >= sw.x - sw.w / 2 &&
-          mx <= sw.x + sw.w / 2 &&
-          my >= sw.y - sw.h / 2 &&
-          my <= sw.y + sw.h / 2
-        ) {
-          if (sw.id === "power") triggerPowerSwitch();
-          else triggerGravitySwitch();
-          return;
-        }
-      }
-    }
-
     for (const p of portals) {
       const n = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 170);
       n.addColorStop(0, p.glow.replace("0.45", "0.14"));
@@ -1022,18 +969,6 @@
         ctx.restore();
       }
 
-      // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
-      if (state.level === 1 && matchesRule) {
-        const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
-        ctx.save();
-        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.38 * hintPulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       ctx.restore();
     }
   }
@@ -1069,21 +1004,6 @@
   }
 
   function drawPortals() {
-    if (state.level >= 2) {
-      for (const sw of envSwitches) {
-        if (
-          mx >= sw.x - sw.w / 2 &&
-          mx <= sw.x + sw.w / 2 &&
-          my >= sw.y - sw.h / 2 &&
-          my <= sw.y + sw.h / 2
-        ) {
-          if (sw.id === "power") triggerPowerSwitch();
-          else triggerGravitySwitch();
-          return;
-        }
-      }
-    }
-
     for (const p of portals) {
       const isActive = p.id === state.activePortalIndex;
       const pulse = 1 + Math.sin(state.time * 3.2 + p.id * 2) * 0.06;
@@ -1187,25 +1107,26 @@
 
       // Changing indicator badge above each wormhole
       const ind = INDICATOR_TYPES[p.indicatorIndex];
-      const matchesRule = p.indicatorIndex === state.safeRuleIndex;
+      const isSafe = isPortalSafe(p);
+      const indicatorColor = getIndicatorColor(p.indicatorIndex);
       const by = -r - 22;
       ctx.fillStyle = "rgba(4, 7, 18, 0.88)";
-      ctx.strokeStyle = matchesRule ? "#34d399" : ind.color;
-      ctx.lineWidth = matchesRule ? 2.2 : 1.5;
+      ctx.strokeStyle = isSafe ? "#34d399" : indicatorColor;
+      ctx.lineWidth = isSafe ? 2.2 : 1.5;
       ctx.beginPath();
       ctx.roundRect(-36, by - 11, 72, 22, 11);
       ctx.fill();
       ctx.stroke();
 
       ctx.font = "700 11px 'Segoe UI', sans-serif";
-      ctx.fillStyle = ind.color;
+      ctx.fillStyle = indicatorColor;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`${ind.glyph} ${ind.label}`, 0, by + 0.5);
       ctx.textBaseline = "alphabetic";
 
       // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
-      if (state.level === 1 && matchesRule) {
+      if (state.level === 1 && isSafe) {
         const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
         ctx.save();
         ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
@@ -1325,18 +1246,6 @@
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
       ctx.fill();
-      // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
-      if (state.level === 1 && matchesRule) {
-        const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
-        ctx.save();
-        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.38 * hintPulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       ctx.restore();
     }
   }
@@ -1458,18 +1367,6 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
-      if (state.level === 1 && matchesRule) {
-        const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
-        ctx.save();
-        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.38 * hintPulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       ctx.restore();
     }
   }
@@ -1655,21 +1552,6 @@
   });
 
   canvas.addEventListener("click", (e) => {
-    for (let i = floatingTexts.length - 1; i >= 0; i--) {
-      const ft = floatingTexts[i];
-      ft.y -= 28 * dt;
-      ft.life -= dt;
-      if (ft.life <= 0) floatingTexts.splice(i, 1);
-    }
-
-    for (let i = selectionRipples.length - 1; i >= 0; i--) {
-      const rp = selectionRipples[i];
-      rp.life -= dt;
-      const t = 1 - Math.max(0, rp.life / rp.maxLife);
-      rp.r = portals[state.activePortalIndex].radius * 0.85 + (rp.maxR - portals[state.activePortalIndex].radius * 0.85) * t;
-      if (rp.life <= 0) selectionRipples.splice(i, 1);
-    }
-
     if (state.mode !== "playing") return;
     const rect = canvas.getBoundingClientRect();
     const scaleX = W / rect.width;
