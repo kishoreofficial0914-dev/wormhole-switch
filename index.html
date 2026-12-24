@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wormhole Switch</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>Wormhole Switch</h1>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <span class="label">SCORE</span>
+          <span id="scoreValue" class="value">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">WARPS</span>
+          <span id="warpValue" class="value">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">SHIELD</span>
+          <span id="shieldValue" class="value">3</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="580" aria-label="Wormhole Switch game canvas"></canvas>
+
+      <div id="overlay" class="overlay visible">
+        <div class="overlay-card">
+          <h2 id="overlayTitle">WORMHOLE SWITCH</h2>
+          <p id="overlayText">
+            Pilot your spaceship through deep space, collect glowing star shards, and
+            switch between the three wormhole portals to dodge drifting asteroids.
+          </p>
+          <div class="controls-grid">
+            <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+            <span><kbd>Space</kbd> Switch Portal</span>
+            <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Warp to Portal</span>
+            <span>Click a portal to jump</span>
+          </div>
+          <button id="startBtn" type="button">Launch Ship</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer-hint">
+      <span>Portals:</span>
+      <span class="badge alpha">1 · Alpha</span>
+      <span class="badge beta">2 · Beta</span>
+      <span class="badge gamma">3 · Gamma</span>
+      <span class="sep">|</span>
+      <span>Press <kbd>Space</kbd> to warp to the next wormhole</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
