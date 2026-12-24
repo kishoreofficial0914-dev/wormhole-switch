@@ -34,12 +34,62 @@
     activePortalIndex: 0,
     warpCooldown: 0,
     hitFlash: 0,
+    safeFlash: 0,
     shake: 0,
     safeRuleIndex: 0,
     lastSafePortalId: -1,
     ruleFlash: 0,
     ruleTimer: 5.5,
   };
+
+  // Web Audio API synthesizer for instant, dependency-free sound effects
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playSafeSound() {
+    const ac = getAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.055);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.055 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.24);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now + i * 0.055);
+      osc.stop(now + i * 0.055 + 0.26);
+    });
+  }
+
+  function playWarningSound() {
+    const ac = getAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    [195, 140].forEach((freq, i) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, now + i * 0.09);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + i * 0.09 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 0.16);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now + i * 0.09);
+      osc.stop(now + i * 0.09 + 0.18);
+    });
+  }
 
   const keys = new Set();
 
@@ -128,6 +178,7 @@
 
   let floatingTexts = [];
   let selectionRipples = [];
+  let travelBeams = [];
 
   // Background planets positioned in the central space area
   const planets = [
@@ -207,6 +258,7 @@
     state.activePortalIndex = 0;
     state.warpCooldown = 0;
     state.hitFlash = 0;
+    state.safeFlash = 0;
     state.shake = 0;
     shuffleRuleAndIndicators();
 
@@ -222,6 +274,7 @@
     particles = [];
     floatingTexts = [];
     selectionRipples = [];
+    travelBeams = [];
     spawnTimer = 0;
 
     for (let i = 0; i < 4; i++) spawnOrb();
@@ -363,7 +416,18 @@
       const bonus = 25 * state.level;
       state.score += bonus;
       state.energy = Math.min(state.maxEnergy, state.energy + 12);
+      state.safeFlash = 0.45;
       state.shake = 3.5;
+      playSafeSound();
+      travelBeams.push({
+        x1: ship.x + 16,
+        y1: ship.y,
+        x2: target.x,
+        y2: target.y,
+        color: "#34d399",
+        life: 0.35,
+        maxLife: 0.35,
+      });
       emitBurst(target.x, target.y, "#34d399", 24, 165);
       if (prevPortal.id !== target.id) {
         emitBurst(ship.x, ship.y, target.color, 14, 115);
@@ -379,8 +443,9 @@
       shuffleRuleAndIndicators(true);
     } else {
       state.energy = Math.max(0, state.energy - 12);
-      state.hitFlash = 0.35;
-      state.shake = 7;
+      state.hitFlash = 0.55;
+      state.shake = 8;
+      playWarningSound();
       emitBurst(target.x, target.y, "#fb7185", 20, 145);
       floatingTexts.push({
         x: target.x,
@@ -438,8 +503,14 @@
 
     if (state.warpCooldown > 0) state.warpCooldown = Math.max(0, state.warpCooldown - dt);
     if (state.hitFlash > 0) state.hitFlash = Math.max(0, state.hitFlash - dt * 2.5);
+    if (state.safeFlash > 0) state.safeFlash = Math.max(0, state.safeFlash - dt * 2.4);
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 24);
     if (state.ruleFlash > 0) state.ruleFlash = Math.max(0, state.ruleFlash - dt * 2.2);
+
+    for (let i = travelBeams.length - 1; i >= 0; i--) {
+      travelBeams[i].life -= dt;
+      if (travelBeams[i].life <= 0) travelBeams.splice(i, 1);
+    }
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
@@ -1043,11 +1114,30 @@
     drawSafetyRuleBanner();
     drawPortals();
     drawSelectionRipples();
+    for (const bm of travelBeams) {
+      const alpha = Math.max(0, bm.life / bm.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = bm.color;
+      ctx.lineWidth = 10 * alpha;
+      ctx.shadowColor = bm.color;
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.moveTo(bm.x1, bm.y1);
+      ctx.lineTo(bm.x2, bm.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
     drawOrbs();
     drawAsteroids();
     drawParticles();
     drawShip();
     drawFloatingTexts();
+
+    if (state.safeFlash > 0) {
+      ctx.fillStyle = `rgba(52, 211, 153, ${state.safeFlash * 0.28})`;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     if (state.hitFlash > 0) {
       ctx.fillStyle = `rgba(255, 70, 90, ${state.hitFlash * 0.35})`;
