@@ -15,6 +15,14 @@
   const W = canvas.width;
   const H = canvas.height;
 
+  const INDICATOR_TYPES = [
+    { id: "green", label: "GREEN", color: "#34d399", glyph: "●" },
+    { id: "red", label: "RED", color: "#fb7185", glyph: "●" },
+    { id: "blue", label: "BLUE", color: "#60a5fa", glyph: "●" },
+    { id: "arrow", label: "ARROW", color: "#a78bfa", glyph: "▲" },
+    { id: "star", label: "STAR", color: "#facc15", glyph: "★" },
+  ];
+
   const state = {
     mode: "title", // "title" | "playing" | "gameover"
     score: 0,
@@ -27,6 +35,8 @@
     warpCooldown: 0,
     hitFlash: 0,
     shake: 0,
+    safeRuleIndex: 0,
+    ruleTimer: 5.5,
   };
 
   const keys = new Set();
@@ -47,6 +57,7 @@
       inner: "#063b47",
       angle: 0,
       speed: 1.65,
+      indicatorIndex: 0,
     },
     {
       id: 1,
@@ -62,6 +73,7 @@
       inner: "#3d0c35",
       angle: 2.1,
       speed: -2.05,
+      indicatorIndex: 1,
     },
     {
       id: 2,
@@ -77,6 +89,7 @@
       inner: "#4a3005",
       angle: 4.2,
       speed: 1.9,
+      indicatorIndex: 2,
     },
   ];
 
@@ -193,6 +206,7 @@
     state.warpCooldown = 0;
     state.hitFlash = 0;
     state.shake = 0;
+    shuffleRuleAndIndicators();
 
     ship.x = 115;
     ship.y = H / 2;
@@ -280,6 +294,20 @@
         color,
       });
     }
+  }
+
+  function shuffleRuleAndIndicators() {
+    state.safeRuleIndex = Math.floor(Math.random() * INDICATOR_TYPES.length);
+    const safePortalId = Math.floor(Math.random() * portals.length);
+    for (const p of portals) {
+      if (p.id === safePortalId) {
+        p.indicatorIndex = state.safeRuleIndex;
+      } else {
+        // Assign random indicator (may also occasionally match for variety)
+        p.indicatorIndex = Math.floor(Math.random() * INDICATOR_TYPES.length);
+      }
+    }
+    state.ruleTimer = Math.max(3.2, 6.0 - state.level * 0.45);
   }
 
   function selectPortal(index) {
@@ -397,6 +425,12 @@
       return;
     }
 
+    // Rotate safety rule & portal indicators periodically
+    state.ruleTimer -= dt;
+    if (state.ruleTimer <= 0) {
+      shuffleRuleAndIndicators();
+    }
+
     // Slow passive energy regeneration
     state.energy = Math.min(state.maxEnergy, state.energy + dt * 2.2);
 
@@ -453,18 +487,40 @@
           state.shake = 6;
           ship.invuln = Math.max(ship.invuln, 0.45);
 
-          const bonus = isNew ? 25 * state.level : 10 * state.level;
-          state.score += bonus;
-          state.energy = Math.min(state.maxEnergy, state.energy + 18);
+          const isSafe = p.indicatorIndex === state.safeRuleIndex;
+          const bonus = isSafe ? 35 * state.level : 0;
 
-          emitBurst(p.x, p.y, p.color, 26, 175);
-          floatingTexts.push({
-            x: p.x - 45,
-            y: p.y - 20,
-            text: `PORTAL #${p.number} +${bonus}`,
-            color: p.accent,
-            life: 0.9,
-          });
+          if (isSafe) {
+            state.score += bonus;
+            state.energy = Math.min(state.maxEnergy, state.energy + 20);
+            emitBurst(p.x, p.y, "#34d399", 28, 180);
+            floatingTexts.push({
+              x: p.x - 52,
+              y: p.y - 20,
+              text: `SAFE! +${bonus}`,
+              color: "#34d399",
+              life: 0.95,
+            });
+          } else {
+            state.energy = Math.max(0, state.energy - 20);
+            state.hitFlash = 0.55;
+            state.shake = 10;
+            emitBurst(p.x, p.y, "#fb7185", 26, 170);
+            floatingTexts.push({
+              x: p.x - 52,
+              y: p.y - 20,
+              text: "UNSAFE! -20 EN",
+              color: "#fb7185",
+              life: 0.95,
+            });
+            if (state.energy <= 0) {
+              syncHUD();
+              gameOver("energy");
+              return;
+            }
+          }
+
+          shuffleRuleAndIndicators();
 
           // Warp ship back to left launch zone aligned with the entered portal
           ship.x = 115;
@@ -748,8 +804,51 @@
       ctx.fillStyle = p.color;
       ctx.fillText(isActive ? `${p.name} · SELECTED` : p.name, 0, r + 18);
 
+      // Changing indicator badge above each wormhole
+      const ind = INDICATOR_TYPES[p.indicatorIndex];
+      const matchesRule = p.indicatorIndex === state.safeRuleIndex;
+      const by = -r - 22;
+      ctx.fillStyle = "rgba(4, 7, 18, 0.88)";
+      ctx.strokeStyle = matchesRule ? "#34d399" : ind.color;
+      ctx.lineWidth = matchesRule ? 2.2 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-36, by - 11, 72, 22, 11);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "700 11px 'Segoe UI', sans-serif";
+      ctx.fillStyle = ind.color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${ind.glyph} ${ind.label}`, 0, by + 0.5);
+      ctx.textBaseline = "alphabetic";
+
       ctx.restore();
     }
+  }
+
+  function drawSafetyRuleBanner() {
+    const rule = INDICATOR_TYPES[state.safeRuleIndex];
+    const cx = 470;
+    const cy = 62;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 14, 34, 0.88)";
+    ctx.strokeStyle = rule.color;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = rule.color;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.roundRect(cx - 155, cy - 20, 310, 40, 20);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.font = "700 12px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#e8eeff";
+    ctx.fillText(`SAFE RULE:  ${rule.glyph} ${rule.label}  (match to survive)`, cx, cy + 1);
+    ctx.restore();
   }
 
   function drawSelectionRipples() {
@@ -885,6 +984,7 @@
 
     drawBackground();
     drawZoneGuides();
+    drawSafetyRuleBanner();
     drawPortals();
     drawSelectionRipples();
     drawOrbs();
