@@ -6,6 +6,9 @@
   const timerEl = document.getElementById("timerValue");
   const energyEl = document.getElementById("energyValue");
   const energyFillEl = document.getElementById("energyFill");
+  const successEl = document.getElementById("successValue");
+  const incorrectEl = document.getElementById("incorrectValue");
+  const elapsedEl = document.getElementById("elapsedValue");
   const objectiveStatEl = document.getElementById("objectiveStat");
   const objectiveEl = document.getElementById("objectiveValue");
   const levelEl = document.getElementById("levelValue");
@@ -34,6 +37,7 @@
     mode: "title", // "title" | "playing" | "victory" | "gameover"
     score: 0,
     timeLeft: 60,
+    elapsedTime: 0,
     energy: 100,
     maxEnergy: 100,
     level: 1,
@@ -51,6 +55,8 @@
     level1SafeCount: 0,
     level1Elapsed: 0,
     level2SafeCount: 0,
+    successfulSelections: 0,
+    incorrectSelections: 0,
     powerBoost: false,
     gravityInverted: false,
   };
@@ -273,11 +279,14 @@
     state.mode = "playing";
     state.score = 0;
     state.timeLeft = 60;
+    state.elapsedTime = 0;
     state.energy = 100;
     state.level = 1;
     state.level1SafeCount = 0;
     state.level1Elapsed = 0;
     state.level2SafeCount = 0;
+    state.successfulSelections = 0;
+    state.incorrectSelections = 0;
     state.powerBoost = false;
     state.gravityInverted = false;
     state.activePortalIndex = 0;
@@ -314,6 +323,12 @@
   function syncHUD() {
     scoreEl.textContent = String(state.score);
     timerEl.textContent = `${Math.ceil(state.timeLeft)}s`;
+    successEl.textContent = String(state.successfulSelections);
+    incorrectEl.textContent = String(state.incorrectSelections);
+    const elapsedSeconds = Math.floor(state.elapsedTime);
+    const elapsedMinutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+    const displayedSeconds = String(elapsedSeconds % 60).padStart(2, "0");
+    elapsedEl.textContent = `${elapsedMinutes}:${displayedSeconds}`;
     energyEl.textContent = String(Math.round(state.energy));
     energyFillEl.style.width = `${Math.max(0, Math.min(100, (state.energy / state.maxEnergy) * 100))}%`;
     objectiveEl.textContent = `${state.level2SafeCount}/${LEVEL2_SAFE_TARGET}`;
@@ -505,6 +520,8 @@
     const prevPortal = portals[state.activePortalIndex];
     const rule = INDICATOR_TYPES[state.safeRuleIndex];
     const isSafe = isPortalSafe(target);
+    if (isSafe) state.successfulSelections += 1;
+    else state.incorrectSelections += 1;
 
     state.activePortalIndex = index;
     state.warpCooldown = 0.2;
@@ -686,6 +703,8 @@
 
     if (state.mode !== "playing") return;
 
+    state.elapsedTime += dt;
+
     // Countdown timer
     state.timeLeft = Math.max(0, state.timeLeft - dt);
     if (state.level === 1) {
@@ -761,6 +780,8 @@
           ship.invuln = Math.max(ship.invuln, 0.45);
 
           const isSafe = isPortalSafe(p);
+          if (isSafe) state.successfulSelections += 1;
+          else state.incorrectSelections += 1;
           const bonus = isSafe ? 35 * state.level : 0;
 
           if (isSafe) {

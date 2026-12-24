@@ -19,8 +19,12 @@
           <span id="scoreValue" class="value">0</span>
         </div>
         <div class="stat">
-          <span class="label">TIME</span>
+          <span class="label">TIME LEFT</span>
           <span id="timerValue" class="value">60s</span>
+        </div>
+        <div class="stat">
+          <span class="label">ELAPSED</span>
+          <span id="elapsedValue" class="value">0:00</span>
         </div>
         <div class="stat energy-stat">
           <span class="label">ENERGY</span>
@@ -29,8 +33,16 @@
             <span id="energyValue" class="value">100</span>
           </div>
         </div>
+        <div class="stat">
+          <span class="label">SUCCESS</span>
+          <span id="successValue" class="value">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">INCORRECT</span>
+          <span id="incorrectValue" class="value">0</span>
+        </div>
         <div id="objectiveStat" class="stat" hidden>
-          <span class="label">SAFE</span>
+          <span class="label">L2 SAFE</span>
           <span id="objectiveValue" class="value" aria-live="polite">0/8</span>
         </div>
         <div class="stat">
@@ -47,20 +59,17 @@
         <div class="overlay-card">
           <h2 id="overlayTitle">WORMHOLE SWITCH</h2>
           <p id="overlayText">
-            Pilot your spaceship through deep space, collect glowing star shards, and
-            switch between the three wormhole portals to dodge drifting asteroids.
-            Wrong portal picks cost 12 energy (20 if flown into one); switches cost
-            10. With Power on, match the rule's color; Gravity inverts the current
-            match. Complete eight safe wormhole selections in Level 2. Collect shards
-            and make safe passages to restore energy.
+            Wrong picks cost 12 EN (20 on collisions); switches cost 10. Power
+            matches color, Gravity inverts the rule. Level 2: 8 safe picks. Shards
+            restore energy.
           </p>
           <div class="controls-grid">
             <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
             <span><kbd>Space</kbd> Switch Portal</span>
             <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Warp to Portal</span>
             <span>Click a portal to jump</span>
-            <span><kbd>P</kbd> Shift colors; match rule color while on (10 EN, Level 2+)</span>
-            <span><kbd>G</kbd> Invert the active match (10 EN, Level 2+)</span>
+            <span><kbd>P</kbd> Power color match (10 EN)</span>
+            <span><kbd>G</kbd> Invert rule (10 EN)</span>
           </div>
           <button id="startBtn" type="button">Launch Ship</button>
         </div>

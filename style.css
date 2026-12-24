@@ -105,6 +105,39 @@ body {
   gap: 8px;
 }
 
+@media (max-width: 760px) {
+  .hud {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+
+  .stat {
+    align-items: flex-start;
+  }
+
+  .energy-stat {
+    min-width: 0;
+  }
+
+  .energy-row {
+    gap: 5px;
+  }
+
+}
+
+@media (max-width: 480px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .energy-bar {
   width: 66px;
   height: 8px;
@@ -274,4 +307,40 @@ button#startBtn:hover {
 
 .sep {
   opacity: 0.35;
+}
+
+@media (max-width: 760px) {
+  .overlay {
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+
+  .overlay-card {
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+    padding: 12px;
+  }
+
+  .overlay-card h2 {
+    font-size: 1.2rem;
+    margin-bottom: 4px;
+  }
+
+  .overlay-card p {
+    font-size: 0.75rem;
+    line-height: 1.25;
+    margin-bottom: 8px;
+  }
+
+  .controls-grid {
+    gap: 5px 6px;
+    font-size: 0.65rem;
+    margin-bottom: 8px;
+    padding: 6px;
+  }
+
+  button#startBtn {
+    padding: 7px 20px;
+    font-size: 0.8rem;
+  }
 }
