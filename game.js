@@ -23,6 +23,9 @@
     { id: "star", label: "STAR", color: "#facc15", glyph: "★" },
   ];
   const POWER_INDICATOR_COLORS = ["#fb7185", "#60a5fa", "#a78bfa", "#facc15", "#34d399"];
+  const WRONG_SELECTION_ENERGY_COST = 12;
+  const PORTAL_COLLISION_ENERGY_COST = 20;
+  const ENV_SWITCH_ENERGY_COST = 10;
 
   const state = {
     mode: "title", // "title" | "playing" | "gameover"
@@ -49,8 +52,8 @@
   };
 
   const envSwitches = [
-    { id: "power", label: "POWER", key: "P", x: 280, y: 112, w: 120, h: 30, color: "#2de2e6" },
-    { id: "gravity", label: "GRAVITY", key: "G", x: 660, y: 112, w: 128, h: 30, color: "#a78bfa" },
+    { id: "power", label: "POWER", key: "P", x: 280, y: 112, w: 140, h: 30, color: "#2de2e6" },
+    { id: "gravity", label: "GRAVITY", key: "G", x: 660, y: 112, w: 170, h: 30, color: "#a78bfa" },
   ];
 
   // Web Audio API synthesizer for instant, dependency-free sound effects
@@ -311,6 +314,16 @@
     levelEl.textContent = String(state.level);
   }
 
+  function spendEnergy(amount) {
+    state.energy = Math.max(0, state.energy - amount);
+    syncHUD();
+    if (state.energy <= 0) {
+      gameOver("energy");
+      return false;
+    }
+    return true;
+  }
+
   function spawnOrb() {
     // Spawn primarily in the central space area
     const x = 230 + Math.random() * 480;
@@ -430,13 +443,14 @@
 
   function triggerPowerSwitch() {
     if (state.mode !== "playing" || state.level < 2) return;
+    if (!spendEnergy(ENV_SWITCH_ENERGY_COST)) return;
     state.powerBoost = !state.powerBoost;
     playSafeSound();
     emitBurst(envSwitches[0].x, envSwitches[0].y, "#2de2e6", 18, 120);
     floatingTexts.push({
       x: envSwitches[0].x,
       y: envSwitches[0].y - 24,
-      text: "POWER: COLORS SHIFTED!",
+      text: `POWER: COLORS SHIFTED! (-${ENV_SWITCH_ENERGY_COST} EN)`,
       color: "#2de2e6",
       life: 0.9,
     });
@@ -444,6 +458,7 @@
 
   function triggerGravitySwitch() {
     if (state.mode !== "playing" || state.level < 2) return;
+    if (!spendEnergy(ENV_SWITCH_ENERGY_COST)) return;
     state.gravityInverted = !state.gravityInverted;
     state.ruleFlash = 1;
     playSafeSound();
@@ -451,7 +466,7 @@
     floatingTexts.push({
       x: envSwitches[1].x,
       y: envSwitches[1].y - 24,
-      text: state.gravityInverted ? "GRAVITY: INVERTED!" : "GRAVITY: NORMAL",
+      text: `GRAVITY: ${state.gravityInverted ? "INVERTED" : "NORMAL"} (-${ENV_SWITCH_ENERGY_COST} EN)`,
       color: "#a78bfa",
       life: 0.95,
     });
@@ -532,7 +547,6 @@
       // Dynamically change the safety rule after every successful selection
       shuffleRuleAndIndicators(true);
     } else {
-      state.energy = Math.max(0, state.energy - 12);
       state.hitFlash = 0.55;
       state.shake = 8;
       playWarningSound();
@@ -540,14 +554,12 @@
       floatingTexts.push({
         x: target.x,
         y: target.y - target.radius - 16,
-        text: `${state.gravityInverted ? "AVOID" : "NEED"} ${rule.glyph} ${rule.label}!`,
+        text: `${state.gravityInverted ? "AVOID" : "NEED"} ${rule.glyph} ${rule.label}! (-${WRONG_SELECTION_ENERGY_COST} EN)`,
         color: "#fb7185",
         life: 0.9,
       });
-      if (state.energy <= 0) {
+      if (!spendEnergy(WRONG_SELECTION_ENERGY_COST)) {
         updateBadgeHighlight();
-        syncHUD();
-        gameOver("energy");
         return;
       }
     }
@@ -717,22 +729,17 @@
               life: 0.95,
             });
           } else {
-            state.energy = Math.max(0, state.energy - 20);
             state.hitFlash = 0.55;
             state.shake = 10;
             emitBurst(p.x, p.y, "#fb7185", 26, 170);
             floatingTexts.push({
               x: p.x - 52,
               y: p.y - 20,
-              text: "UNSAFE! -20 EN",
+              text: `UNSAFE! -${PORTAL_COLLISION_ENERGY_COST} EN`,
               color: "#fb7185",
               life: 0.95,
             });
-            if (state.energy <= 0) {
-              syncHUD();
-              gameOver("energy");
-              return;
-            }
+            if (!spendEnergy(PORTAL_COLLISION_ENERGY_COST)) return;
           }
 
           shuffleRuleAndIndicators(true);
@@ -1345,8 +1352,8 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = isOn ? "#ffffff" : sw.color;
-      const suffix = sw.id === "gravity" ? (state.gravityInverted ? " [INV]" : " [NRM]") : "";
-      ctx.fillText(`${sw.key} · ${sw.label}${suffix}`, sw.x, sw.y + 0.5);
+      const status = sw.id === "gravity" ? (state.gravityInverted ? " [INV]" : " [NRM]") : "";
+      ctx.fillText(`${sw.key} · ${sw.label} (-${ENV_SWITCH_ENERGY_COST} EN)${status}`, sw.x, sw.y + 0.5);
       ctx.restore();
     }
   }
@@ -1539,8 +1546,8 @@
       else if (e.code === "Digit1") warpToPortal(0);
       else if (e.code === "Digit2") warpToPortal(1);
       else if (e.code === "Digit3") warpToPortal(2);
-      else if (e.code === "KeyP") triggerPowerSwitch();
-      else if (e.code === "KeyG") triggerGravitySwitch();
+      else if (e.code === "KeyP" && !e.repeat) triggerPowerSwitch();
+      else if (e.code === "KeyG" && !e.repeat) triggerGravitySwitch();
     } else if (e.code === "Enter" || e.code === "Space") {
       if (state.mode === "victory") startLevel2();
       else resetGame();
