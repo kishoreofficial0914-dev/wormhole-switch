@@ -3,8 +3,10 @@
   const ctx = canvas.getContext("2d");
 
   const scoreEl = document.getElementById("scoreValue");
-  const warpEl = document.getElementById("warpValue");
-  const shieldEl = document.getElementById("shieldValue");
+  const timerEl = document.getElementById("timerValue");
+  const energyEl = document.getElementById("energyValue");
+  const energyFillEl = document.getElementById("energyFill");
+  const levelEl = document.getElementById("levelValue");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayText = document.getElementById("overlayText");
@@ -16,8 +18,10 @@
   const state = {
     mode: "title", // "title" | "playing" | "gameover"
     score: 0,
-    warps: 0,
-    shield: 3,
+    timeLeft: 60,
+    energy: 100,
+    maxEnergy: 100,
+    level: 1,
     time: 0,
     activePortalIndex: 0,
     warpCooldown: 0,
@@ -27,14 +31,14 @@
 
   const keys = new Set();
 
-  // Three visible wormhole portals positioned in a balanced triangle
+  // Three visible wormhole portals aligned vertically on the right
   const portals = [
     {
       id: 0,
       name: "ALPHA",
-      x: 175,
-      y: 175,
-      radius: 46,
+      x: 845,
+      y: 120,
+      radius: 44,
       color: "#2de2e6",
       glow: "rgba(45, 226, 230, 0.45)",
       inner: "#073b4c",
@@ -44,9 +48,9 @@
     {
       id: 1,
       name: "BETA",
-      x: 785,
-      y: 175,
-      radius: 46,
+      x: 845,
+      y: 290,
+      radius: 44,
       color: "#ff4fd8",
       glow: "rgba(255, 79, 216, 0.45)",
       inner: "#3d0c35",
@@ -56,9 +60,9 @@
     {
       id: 2,
       name: "GAMMA",
-      x: 480,
-      y: 445,
-      radius: 46,
+      x: 845,
+      y: 460,
+      radius: 44,
       color: "#ffbe3b",
       glow: "rgba(255, 190, 59, 0.45)",
       inner: "#4a3005",
@@ -67,46 +71,45 @@
     },
   ];
 
-  // Background planets
+  // Background planets positioned in the central space area
   const planets = [
     {
-      x: 145,
-      y: 455,
-      r: 58,
+      x: 420,
+      y: 170,
+      r: 52,
       base: "#2d4b8c",
       dark: "#101b38",
       light: "#6ca0ff",
       ring: true,
-      ringColor: "rgba(155, 195, 255, 0.32)",
-      ringTilt: -0.32,
+      ringColor: "rgba(155, 195, 255, 0.3)",
+      ringTilt: -0.28,
       craters: [
-        { dx: -18, dy: -12, r: 9 },
-        { dx: 14, dy: 18, r: 12 },
-        { dx: -4, dy: 24, r: 6 },
+        { dx: -16, dy: -10, r: 8 },
+        { dx: 12, dy: 14, r: 10 },
       ],
     },
     {
-      x: 825,
-      y: 445,
-      r: 42,
+      x: 565,
+      y: 435,
+      r: 36,
       base: "#9e4b3a",
       dark: "#3b1713",
       light: "#f0996f",
       ring: false,
       craters: [
-        { dx: -10, dy: 8, r: 8 },
-        { dx: 12, dy: -10, r: 6 },
+        { dx: -8, dy: 6, r: 7 },
+        { dx: 10, dy: -8, r: 5 },
       ],
     },
     {
-      x: 490,
-      y: 112,
-      r: 26,
+      x: 315,
+      y: 445,
+      r: 22,
       base: "#4c7a6b",
       dark: "#162a24",
       light: "#9ce0c6",
       ring: false,
-      craters: [{ dx: 5, dy: 4, r: 5 }],
+      craters: [{ dx: 4, dy: 3, r: 4 }],
     },
   ];
 
@@ -114,20 +117,20 @@
   const stars = Array.from({ length: 150 }, (_, i) => ({
     x: (i * 197.3) % W,
     y: (i * 131.7) % H,
-    size: (i % 3 === 0 ? 1.8 : i % 2 === 0 ? 1.2 : 0.8),
+    size: i % 3 === 0 ? 1.8 : i % 2 === 0 ? 1.2 : 0.8,
     alpha: 0.35 + ((i * 37) % 65) / 100,
     twinkleSpeed: 1.2 + (i % 5) * 0.45,
     phase: i * 0.7,
-    drift: (i % 3 + 1) * 3.5,
+    drift: (i % 3 + 1) * 4,
   }));
 
-  // Player spaceship
+  // Player spaceship starts on the left side
   const ship = {
-    x: 480,
-    y: 265,
+    x: 115,
+    y: H / 2,
     vx: 0,
     vy: 0,
-    angle: -Math.PI / 2,
+    angle: 0,
     radius: 15,
     invuln: 0,
   };
@@ -140,18 +143,19 @@
   function resetGame() {
     state.mode = "playing";
     state.score = 0;
-    state.warps = 0;
-    state.shield = 3;
+    state.timeLeft = 60;
+    state.energy = 100;
+    state.level = 1;
     state.activePortalIndex = 0;
     state.warpCooldown = 0;
     state.hitFlash = 0;
     state.shake = 0;
 
-    ship.x = 480;
-    ship.y = 265;
+    ship.x = 115;
+    ship.y = H / 2;
     ship.vx = 0;
     ship.vy = 0;
-    ship.angle = -Math.PI / 2;
+    ship.angle = 0;
     ship.invuln = 0;
 
     orbs = [];
@@ -168,14 +172,16 @@
 
   function syncHUD() {
     scoreEl.textContent = String(state.score);
-    warpEl.textContent = String(state.warps);
-    shieldEl.textContent = String(state.shield);
+    timerEl.textContent = `${Math.ceil(state.timeLeft)}s`;
+    energyEl.textContent = String(Math.round(state.energy));
+    energyFillEl.style.width = `${Math.max(0, Math.min(100, (state.energy / state.maxEnergy) * 100))}%`;
+    levelEl.textContent = String(state.level);
   }
 
   function spawnOrb() {
-    const margin = 70;
-    const x = margin + Math.random() * (W - margin * 2);
-    const y = margin + Math.random() * (H - margin * 2);
+    // Spawn primarily in the central space area
+    const x = 230 + Math.random() * 480;
+    const y = 70 + Math.random() * (H - 140);
     const portal = portals[Math.floor(Math.random() * portals.length)];
     orbs.push({
       x,
@@ -187,28 +193,13 @@
   }
 
   function spawnAsteroid() {
-    const edge = Math.floor(Math.random() * 4);
-    let x = 0;
-    let y = 0;
-    if (edge === 0) {
-      x = Math.random() * W;
-      y = -30;
-    } else if (edge === 1) {
-      x = W + 30;
-      y = Math.random() * H;
-    } else if (edge === 2) {
-      x = Math.random() * W;
-      y = H + 30;
-    } else {
-      x = -30;
-      y = Math.random() * H;
-    }
-
-    const tx = 180 + Math.random() * (W - 360);
-    const ty = 120 + Math.random() * (H - 240);
-    const angle = Math.atan2(ty - y, tx - x);
-    const speed = 55 + Math.random() * 55 + Math.min(state.score * 0.6, 80);
-    const r = 16 + Math.random() * 14;
+    // Spawn drifting vertically/diagonally through the central area
+    const fromTop = Math.random() < 0.5;
+    const x = 240 + Math.random() * 470;
+    const y = fromTop ? -30 : H + 30;
+    const vx = (Math.random() - 0.5) * 65;
+    const vy = (fromTop ? 1 : -1) * (58 + Math.random() * 48 + state.level * 12);
+    const r = 15 + Math.random() * 14;
     const verts = [];
     const count = 8;
     for (let i = 0; i < count; i++) {
@@ -220,8 +211,8 @@
     asteroids.push({
       x,
       y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
+      vx,
+      vy,
       r,
       rot: Math.random() * Math.PI * 2,
       rotSpeed: (Math.random() - 0.5) * 2.2,
@@ -248,24 +239,25 @@
 
   function warpToPortal(index) {
     if (state.mode !== "playing" || state.warpCooldown > 0) return;
+    if (state.energy < 10) return;
     const target = portals[index];
     if (!target) return;
 
     const prevPortal = portals[state.activePortalIndex];
-    emitBurst(ship.x, ship.y, prevPortal.color, 20, 150);
+    emitBurst(ship.x, ship.y, prevPortal.color, 18, 140);
 
-    ship.x = target.x;
+    // Align ship with the target wormhole on the left lane for a clean switch
     ship.y = target.y;
-    ship.vx *= 0.35;
-    ship.vy *= 0.35;
-    ship.invuln = Math.max(ship.invuln, 0.35);
+    ship.vy *= 0.25;
+    ship.invuln = Math.max(ship.invuln, 0.3);
 
     state.activePortalIndex = index;
-    state.warps += 1;
-    state.warpCooldown = 0.35;
-    state.shake = 5;
+    state.energy = Math.max(0, state.energy - 10);
+    state.warpCooldown = 0.28;
+    state.shake = 4;
 
-    emitBurst(target.x, target.y, target.color, 26, 175);
+    emitBurst(target.x, target.y, target.color, 20, 150);
+    emitBurst(ship.x, ship.y, target.color, 18, 130);
     syncHUD();
   }
 
@@ -273,10 +265,10 @@
     warpToPortal((state.activePortalIndex + 1) % portals.length);
   }
 
-  function gameOver() {
+  function gameOver(reason) {
     state.mode = "gameover";
-    overlayTitle.textContent = "HULL BREACHED";
-    overlayText.textContent = `Final Score: ${state.score}  •  Wormhole Warps: ${state.warps}. Ready for another run?`;
+    overlayTitle.textContent = reason === "time" ? "TIME UP" : "OUT OF ENERGY";
+    overlayText.textContent = `Score: ${state.score}  •  Level ${state.level} reached. Ready to launch again?`;
     startBtn.textContent = "Play Again";
     overlay.classList.add("visible");
   }
@@ -297,7 +289,6 @@
     if (state.hitFlash > 0) state.hitFlash = Math.max(0, state.hitFlash - dt * 2.5);
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 24);
 
-    // Update particles always for smooth visual polish
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;
@@ -309,6 +300,17 @@
     }
 
     if (state.mode !== "playing") return;
+
+    // Countdown timer
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft <= 0) {
+      syncHUD();
+      gameOver("time");
+      return;
+    }
+
+    // Slow passive energy regeneration
+    state.energy = Math.min(state.maxEnergy, state.energy + dt * 2.2);
 
     // Player movement
     let ax = 0;
@@ -322,12 +324,11 @@
       const len = Math.hypot(ax, ay);
       ax /= len;
       ay /= len;
-      const thrust = 780;
+      const thrust = 800;
       ship.vx += ax * thrust * dt;
       ship.vy += ay * thrust * dt;
       ship.angle = Math.atan2(ay, ax);
 
-      // Engine exhaust particle
       if (Math.random() < 0.85) {
         particles.push({
           x: ship.x - Math.cos(ship.angle) * 14,
@@ -347,41 +348,48 @@
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
 
-    // Keep ship inside bounds
-    ship.x = Math.max(22, Math.min(W - 22, ship.x));
-    ship.y = Math.max(22, Math.min(H - 22, ship.y));
+    // Keep ship inside left + central space area
+    ship.x = Math.max(30, Math.min(W - 155, ship.x));
+    ship.y = Math.max(26, Math.min(H - 26, ship.y));
 
     if (ship.invuln > 0) ship.invuln = Math.max(0, ship.invuln - dt);
 
-    // Collect orbs
+    // Collect star shards
     for (let i = orbs.length - 1; i >= 0; i--) {
       const o = orbs[i];
       o.pulse += dt * 4;
-      if (Math.hypot(ship.x - o.x, ship.y - o.y) < ship.radius + o.r + 6) {
-        emitBurst(o.x, o.y, o.color, 12, 95);
+      if (Math.hypot(ship.x - o.x, ship.y - o.y) < ship.radius + o.r + 7) {
+        emitBurst(o.x, o.y, o.color, 14, 100);
         orbs.splice(i, 1);
-        state.score += 10;
-        syncHUD();
+        state.score += 10 * state.level;
+        state.energy = Math.min(state.maxEnergy, state.energy + 12);
+
+        // Level up every 100 * level points
+        if (state.score >= state.level * 100) {
+          state.level += 1;
+          state.timeLeft = Math.min(99, state.timeLeft + 10);
+          emitBurst(ship.x, ship.y, "#ffbe3b", 26, 170);
+        }
+
         spawnOrb();
       }
     }
 
-    // Spawn asteroids over time
+    // Spawn asteroids
     spawnTimer += dt;
-    const targetAsteroids = Math.min(7, 3 + Math.floor(state.score / 50));
-    if (spawnTimer > 1.6 && asteroids.length < targetAsteroids) {
+    const targetAsteroids = Math.min(8, 3 + state.level);
+    if (spawnTimer > Math.max(0.75, 1.6 - state.level * 0.12) && asteroids.length < targetAsteroids) {
       spawnTimer = 0;
       spawnAsteroid();
     }
 
-    // Update asteroids
     for (let i = asteroids.length - 1; i >= 0; i--) {
       const a = asteroids[i];
       a.x += a.vx * dt;
       a.y += a.vy * dt;
       a.rot += a.rotSpeed * dt;
 
-      if (a.x < -80 || a.x > W + 80 || a.y < -80 || a.y > H + 80) {
+      if (a.y < -60 || a.y > H + 60 || a.x < -60 || a.x > W + 60) {
         asteroids.splice(i, 1);
         spawnAsteroid();
         continue;
@@ -391,50 +399,76 @@
         ship.invuln <= 0 &&
         Math.hypot(ship.x - a.x, ship.y - a.y) < ship.radius + a.r - 4
       ) {
-        state.shield -= 1;
+        state.energy = Math.max(0, state.energy - 25);
         state.hitFlash = 0.65;
         state.shake = 10;
-        ship.invuln = 1.1;
+        ship.invuln = 1.0;
         emitBurst(ship.x, ship.y, "#ff6b6b", 22, 160);
         asteroids.splice(i, 1);
         spawnAsteroid();
-        syncHUD();
 
-        if (state.shield <= 0) {
-          gameOver();
+        if (state.energy <= 0) {
+          syncHUD();
+          gameOver("energy");
           return;
         }
       }
     }
+
+    syncHUD();
+  }
+
+  function drawZoneGuides() {
+    ctx.save();
+    // Subtle vertical dividers marking Left (Ship), Center (Space Arena), Right (Wormholes)
+    ctx.setLineDash([4, 8]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(150, 190, 255, 0.14)";
+
+    ctx.beginPath();
+    ctx.moveTo(195, 24);
+    ctx.lineTo(195, H - 24);
+    ctx.moveTo(745, 24);
+    ctx.lineTo(745, H - 24);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.font = "600 10px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "rgba(180, 205, 255, 0.35)";
+    ctx.textAlign = "center";
+    ctx.fillText("LAUNCH ZONE", 98, 28);
+    ctx.fillText("CENTRAL SPACE AREA", 470, 28);
+    ctx.fillText("WORMHOLES", 845, 28);
+
+    // Subtle horizontal beam from active portal to ship's lane
+    const active = portals[state.activePortalIndex];
+    ctx.strokeStyle = active.glow;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = -state.time * 40;
+    ctx.beginPath();
+    ctx.moveTo(ship.x + 18, ship.y);
+    ctx.lineTo(active.x - active.radius, active.y);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawBackground() {
-    // Deep space gradient
-    const bg = ctx.createRadialGradient(W * 0.5, H * 0.42, 40, W * 0.5, H * 0.5, W * 0.72);
+    const bg = ctx.createRadialGradient(W * 0.48, H * 0.5, 40, W * 0.5, H * 0.5, W * 0.72);
     bg.addColorStop(0, "#101b3d");
     bg.addColorStop(0.55, "#070c1f");
     bg.addColorStop(1, "#03050d");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle nebulae
-    const n1 = ctx.createRadialGradient(200, 160, 10, 200, 160, 240);
-    n1.addColorStop(0, "rgba(45, 226, 230, 0.09)");
-    n1.addColorStop(1, "rgba(45, 226, 230, 0)");
-    ctx.fillStyle = n1;
-    ctx.fillRect(0, 0, W, H);
-
-    const n2 = ctx.createRadialGradient(780, 190, 10, 780, 190, 250);
-    n2.addColorStop(0, "rgba(255, 79, 216, 0.09)");
-    n2.addColorStop(1, "rgba(255, 79, 216, 0)");
-    ctx.fillStyle = n2;
-    ctx.fillRect(0, 0, W, H);
-
-    const n3 = ctx.createRadialGradient(480, 440, 10, 480, 440, 220);
-    n3.addColorStop(0, "rgba(255, 190, 59, 0.08)");
-    n3.addColorStop(1, "rgba(255, 190, 59, 0)");
-    ctx.fillStyle = n3;
-    ctx.fillRect(0, 0, W, H);
+    // Subtle nebulae behind the right-side wormholes
+    for (const p of portals) {
+      const n = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 170);
+      n.addColorStop(0, p.glow.replace("0.45", "0.14"));
+      n.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = n;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // Twinkling stars
     for (const s of stars) {
@@ -456,9 +490,9 @@
         ctx.save();
         ctx.rotate(p.ringTilt);
         ctx.strokeStyle = p.ringColor;
-        ctx.lineWidth = 10;
+        ctx.lineWidth = 9;
         ctx.beginPath();
-        ctx.ellipse(0, 0, p.r * 1.65, p.r * 0.38, 0, Math.PI, Math.PI * 2);
+        ctx.ellipse(0, 0, p.r * 1.65, p.r * 0.36, 0, Math.PI, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -473,7 +507,6 @@
       ctx.arc(0, 0, p.r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Craters
       ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
       for (const c of p.craters) {
         ctx.beginPath();
@@ -485,30 +518,15 @@
         ctx.save();
         ctx.rotate(p.ringTilt);
         ctx.strokeStyle = p.ringColor;
-        ctx.lineWidth = 10;
+        ctx.lineWidth = 9;
         ctx.beginPath();
-        ctx.ellipse(0, 0, p.r * 1.65, p.r * 0.38, 0, 0, Math.PI);
+        ctx.ellipse(0, 0, p.r * 1.65, p.r * 0.36, 0, 0, Math.PI);
         ctx.stroke();
         ctx.restore();
       }
 
       ctx.restore();
     }
-  }
-
-  function drawPortalLinks() {
-    ctx.save();
-    ctx.setLineDash([7, 9]);
-    ctx.lineDashOffset = -state.time * 28;
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = "rgba(180, 210, 255, 0.18)";
-    ctx.beginPath();
-    ctx.moveTo(portals[0].x, portals[0].y);
-    ctx.lineTo(portals[1].x, portals[1].y);
-    ctx.lineTo(portals[2].x, portals[2].y);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
   }
 
   function drawPortals() {
@@ -520,16 +538,14 @@
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      // Outer halo
-      const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.75);
+      const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.7);
       halo.addColorStop(0, p.glow);
       halo.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.75, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
       ctx.fill();
 
-      // Core void
       const core = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 0.88);
       core.addColorStop(0, "#02030a");
       core.addColorStop(0.7, p.inner);
@@ -539,19 +555,17 @@
       ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
       ctx.fill();
 
-      // Swirling rings
       ctx.save();
       ctx.rotate(p.angle);
       ctx.strokeStyle = p.color;
       ctx.lineWidth = isActive ? 4 : 2.5;
       for (let i = 0; i < 3; i++) {
         ctx.beginPath();
-        ctx.arc(0, 0, r * (0.55 + i * 0.2), i * 1.1, i * 1.1 + Math.PI * 1.15);
+        ctx.arc(0, 0, r * (0.52 + i * 0.2), i * 1.1, i * 1.1 + Math.PI * 1.15);
         ctx.stroke();
       }
       ctx.restore();
 
-      // Active selection ring
       if (isActive) {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
@@ -562,11 +576,10 @@
         ctx.setLineDash([]);
       }
 
-      // Label
       ctx.font = "700 11px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = p.color;
-      ctx.fillText(`${p.id + 1} · ${p.name}`, 0, r + 20);
+      ctx.fillText(`${p.id + 1} · ${p.name}`, 0, r + 18);
 
       ctx.restore();
     }
@@ -618,7 +631,6 @@
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
 
-    // Engine glow
     ctx.fillStyle = "rgba(45, 226, 230, 0.7)";
     ctx.beginPath();
     ctx.moveTo(-14, -5);
@@ -627,7 +639,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Wings
     ctx.fillStyle = "#3a86ff";
     ctx.beginPath();
     ctx.moveTo(-12, -14);
@@ -639,7 +650,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Fuselage
     ctx.fillStyle = "#eaf2ff";
     ctx.strokeStyle = "#2de2e6";
     ctx.lineWidth = 1.5;
@@ -652,7 +662,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Cockpit
     ctx.fillStyle = "#2de2e6";
     ctx.beginPath();
     ctx.ellipse(4, 0, 5.5, 3.2, 0, 0, Math.PI * 2);
@@ -681,7 +690,7 @@
     }
 
     drawBackground();
-    drawPortalLinks();
+    drawZoneGuides();
     drawPortals();
     drawOrbs();
     drawAsteroids();
