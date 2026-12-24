@@ -22,7 +22,6 @@
     { id: "arrow", label: "ARROW", color: "#a78bfa", glyph: "▲" },
     { id: "star", label: "STAR", color: "#facc15", glyph: "★" },
   ];
-  const POWER_INDICATOR_COLORS = ["#fb7185", "#60a5fa", "#a78bfa", "#facc15", "#34d399"];
   const WRONG_SELECTION_ENERGY_COST = 12;
   const PORTAL_COLLISION_ENERGY_COST = 20;
   const ENV_SWITCH_ENERGY_COST = 10;
@@ -383,16 +382,18 @@
     }
   }
 
-  function shuffleRuleAndIndicators(forceNew = false) {
-    // Progressive indicator variety: L1 = 3 colors, L2 = +ARROW, L3+ = all 5 (+STAR)
-    const poolSize = state.level === 1 ? 3 : state.level === 2 ? 4 : INDICATOR_TYPES.length;
-    let nextRule = Math.floor(Math.random() * poolSize);
-    if (forceNew && poolSize > 1) {
-      while (nextRule === state.safeRuleIndex) {
-        nextRule = Math.floor(Math.random() * poolSize);
-      }
-    }
-    state.safeRuleIndex = nextRule;
+  function getIndicatorPoolSize() {
+    return state.level === 1 ? 3 : state.level === 2 ? 4 : INDICATOR_TYPES.length;
+  }
+
+  function getPowerMatchIndicatorIndex(poolSize = getIndicatorPoolSize()) {
+    return (state.safeRuleIndex + poolSize - 1) % poolSize;
+  }
+
+  function assignPortalIndicators(poolSize = getIndicatorPoolSize()) {
+    const safeIndicatorIndex = state.powerBoost
+      ? getPowerMatchIndicatorIndex(poolSize)
+      : state.safeRuleIndex;
 
     // Always move the safe portal to a different wormhole than last time
     let safePortalId = Math.floor(Math.random() * portals.length);
@@ -403,25 +404,36 @@
     }
     state.lastSafePortalId = safePortalId;
 
-    // Guarantee exactly ONE clearly identifiable safe wormhole; others get distinct non-matching indicators
+    // Assign one matching indicator; Gravity can invert its safety afterward.
     const otherTypes = INDICATOR_TYPES.slice(0, poolSize)
       .map((_, i) => i)
-      .filter((i) => i !== state.safeRuleIndex);
-    // Shuffle otherTypes so the two unsafe portals also show varied combinations
+      .filter((i) => i !== safeIndicatorIndex);
     for (let i = otherTypes.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [otherTypes[i], otherTypes[j]] = [otherTypes[j], otherTypes[i]];
     }
     let otherIdx = 0;
-
     for (const p of portals) {
       if (p.id === safePortalId) {
-        p.indicatorIndex = state.safeRuleIndex;
+        p.indicatorIndex = safeIndicatorIndex;
       } else {
         p.indicatorIndex = otherTypes[otherIdx % otherTypes.length];
         otherIdx += 1;
       }
     }
+  }
+
+  function shuffleRuleAndIndicators(forceNew = false) {
+    // Progressive indicator variety: L1 = 3 colors, L2 = +ARROW, L3+ = all 5 (+STAR)
+    const poolSize = getIndicatorPoolSize();
+    let nextRule = Math.floor(Math.random() * poolSize);
+    if (forceNew && poolSize > 1) {
+      while (nextRule === state.safeRuleIndex) {
+        nextRule = Math.floor(Math.random() * poolSize);
+      }
+    }
+    state.safeRuleIndex = nextRule;
+    assignPortalIndicators(poolSize);
 
     // Indicators rotate faster as the level increases
     const duration = state.level === 1 ? 16 : Math.max(2.2, 6.2 - state.level * 0.65);
@@ -431,20 +443,25 @@
   }
 
   function isPortalSafe(portal) {
-    const matches = portal.indicatorIndex === state.safeRuleIndex;
+    const matches = state.powerBoost
+      ? getIndicatorColor(portal.indicatorIndex) === INDICATOR_TYPES[state.safeRuleIndex].color
+      : portal.indicatorIndex === state.safeRuleIndex;
     return state.gravityInverted ? !matches : matches;
   }
 
   function getIndicatorColor(indicatorIndex) {
-    return state.powerBoost
-      ? POWER_INDICATOR_COLORS[indicatorIndex]
-      : INDICATOR_TYPES[indicatorIndex].color;
+    const colorIndex = state.powerBoost
+      ? (indicatorIndex + 1) % getIndicatorPoolSize()
+      : indicatorIndex;
+    return INDICATOR_TYPES[colorIndex].color;
   }
 
   function triggerPowerSwitch() {
     if (state.mode !== "playing" || state.level < 2) return;
     if (!spendEnergy(ENV_SWITCH_ENERGY_COST)) return;
     state.powerBoost = !state.powerBoost;
+    assignPortalIndicators();
+    state.ruleFlash = 1;
     playSafeSound();
     emitBurst(envSwitches[0].x, envSwitches[0].y, "#2de2e6", 18, 120);
     floatingTexts.push({
@@ -554,7 +571,9 @@
       floatingTexts.push({
         x: target.x,
         y: target.y - target.radius - 16,
-        text: `${state.gravityInverted ? "AVOID" : "NEED"} ${rule.glyph} ${rule.label}! (-${WRONG_SELECTION_ENERGY_COST} EN)`,
+        text: `${state.gravityInverted ? "AVOID" : "NEED"} ${
+          state.powerBoost ? `COLOR ${rule.label}` : `${rule.glyph} ${rule.label}`
+        }! (-${WRONG_SELECTION_ENERGY_COST} EN)`,
         color: "#fb7185",
         life: 0.9,
       });
@@ -1202,18 +1221,18 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#e8eeff";
-    const prefix = state.gravityInverted
-      ? "INVERTED:  AVOID "
-      : state.ruleFlash > 0.2
-      ? "NEW RULE:  "
-      : "SAFE RULE:  ";
-    ctx.fillText(
-      state.gravityInverted
-        ? `${prefix}${rule.glyph} ${rule.label}`
-        : `${prefix}${rule.glyph} ${rule.label}  (match to survive)`,
-      0,
-      -1
-    );
+    let instruction;
+    if (state.powerBoost) {
+      instruction = `POWER${state.gravityInverted ? " + GRAVITY" : ""}: ${
+        state.gravityInverted ? "AVOID COLOR" : "MATCH COLOR TO"
+      } ${rule.label}`;
+    } else if (state.gravityInverted) {
+      instruction = `GRAVITY: AVOID ${rule.glyph} ${rule.label}`;
+    } else {
+      const prefix = state.ruleFlash > 0.2 ? "NEW RULE:  " : "SAFE RULE:  ";
+      instruction = `${prefix}${rule.glyph} ${rule.label}  (match to survive)`;
+    }
+    ctx.fillText(instruction, 0, -1);
 
     // Subtle countdown progress bar showing how quickly indicators will rotate
     const ratio = Math.max(0, Math.min(1, state.ruleTimer / Math.max(0.1, state.ruleDuration)));
@@ -1352,7 +1371,14 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = isOn ? "#ffffff" : sw.color;
-      const status = sw.id === "gravity" ? (state.gravityInverted ? " [INV]" : " [NRM]") : "";
+      const status =
+        sw.id === "gravity"
+          ? state.gravityInverted
+            ? " [INV]"
+            : " [NRM]"
+          : state.powerBoost
+          ? " [ON]"
+          : " [OFF]";
       ctx.fillText(`${sw.key} · ${sw.label} (-${ENV_SWITCH_ENERGY_COST} EN)${status}`, sw.x, sw.y + 0.5);
       ctx.restore();
     }
