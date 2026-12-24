@@ -296,14 +296,19 @@
     }
   }
 
-  function shuffleRuleAndIndicators() {
-    state.safeRuleIndex = Math.floor(Math.random() * INDICATOR_TYPES.length);
+  function shuffleRuleAndIndicators(forceNew = false) {
+    let nextRule = Math.floor(Math.random() * INDICATOR_TYPES.length);
+    if (forceNew && INDICATOR_TYPES.length > 1) {
+      while (nextRule === state.safeRuleIndex) {
+        nextRule = Math.floor(Math.random() * INDICATOR_TYPES.length);
+      }
+    }
+    state.safeRuleIndex = nextRule;
     const safePortalId = Math.floor(Math.random() * portals.length);
     for (const p of portals) {
       if (p.id === safePortalId) {
         p.indicatorIndex = state.safeRuleIndex;
       } else {
-        // Assign random indicator (may also occasionally match for variety)
         p.indicatorIndex = Math.floor(Math.random() * INDICATOR_TYPES.length);
       }
     }
@@ -316,36 +321,65 @@
     if (!target) return;
 
     const prevPortal = portals[state.activePortalIndex];
+    const rule = INDICATOR_TYPES[state.safeRuleIndex];
+    const isSafe = target.indicatorIndex === state.safeRuleIndex;
+
     state.activePortalIndex = index;
     state.warpCooldown = 0.2;
-    state.shake = 3.5;
 
     // Align ship with the selected wormhole on the left lane
     ship.y = target.y;
     ship.vy *= 0.25;
     ship.invuln = Math.max(ship.invuln, 0.25);
 
-    // Visual feedback: ripple ring, particle burst, and floating label
+    // Visual ripple ring
     selectionRipples.push({
       x: target.x,
       y: target.y,
       r: target.radius * 0.85,
       maxR: target.radius * 2.2,
-      color: target.accent,
+      color: isSafe ? "#34d399" : "#fb7185",
       life: 0.45,
       maxLife: 0.45,
     });
-    emitBurst(target.x, target.y, target.color, 20, 150);
-    if (prevPortal.id !== target.id) {
-      emitBurst(ship.x, ship.y, target.color, 14, 115);
+
+    if (isSafe) {
+      const bonus = 25 * state.level;
+      state.score += bonus;
+      state.energy = Math.min(state.maxEnergy, state.energy + 12);
+      state.shake = 3.5;
+      emitBurst(target.x, target.y, "#34d399", 24, 165);
+      if (prevPortal.id !== target.id) {
+        emitBurst(ship.x, ship.y, target.color, 14, 115);
+      }
+      floatingTexts.push({
+        x: target.x,
+        y: target.y - target.radius - 16,
+        text: `SAFE! +${bonus} · NEW RULE`,
+        color: "#34d399",
+        life: 0.9,
+      });
+      // Dynamically change the safety rule after every successful selection
+      shuffleRuleAndIndicators(true);
+    } else {
+      state.energy = Math.max(0, state.energy - 12);
+      state.hitFlash = 0.35;
+      state.shake = 7;
+      emitBurst(target.x, target.y, "#fb7185", 20, 145);
+      floatingTexts.push({
+        x: target.x,
+        y: target.y - target.radius - 16,
+        text: `NEED ${rule.glyph} ${rule.label}!`,
+        color: "#fb7185",
+        life: 0.9,
+      });
+      if (state.energy <= 0) {
+        updateBadgeHighlight();
+        syncHUD();
+        gameOver("energy");
+        return;
+      }
     }
-    floatingTexts.push({
-      x: target.x,
-      y: target.y - target.radius - 16,
-      text: `SELECTED #${target.number}`,
-      color: target.accent,
-      life: 0.75,
-    });
 
     updateBadgeHighlight();
     syncHUD();
@@ -520,7 +554,7 @@
             }
           }
 
-          shuffleRuleAndIndicators();
+          shuffleRuleAndIndicators(true);
 
           // Warp ship back to left launch zone aligned with the entered portal
           ship.x = 115;
