@@ -34,7 +34,7 @@
   const LEVEL2_SAFE_TARGET = 8;
 
   const state = {
-    mode: "title", // "title" | "playing" | "victory" | "gameover"
+    mode: "menu", // "menu" | "level1" | "level1Victory" | "level2" | "gameVictory" | "gameOver"
     score: 0,
     timeLeft: 60,
     elapsedTime: 0,
@@ -60,6 +60,10 @@
     powerBoost: false,
     gravityInverted: false,
   };
+
+  function isPlaying() {
+    return state.mode === "level1" || state.mode === "level2";
+  }
 
   const envSwitches = [
     { id: "power", label: "POWER", key: "P", x: 280, y: 112, w: 140, h: 30, color: "#2de2e6" },
@@ -168,6 +172,7 @@
       indicatorIndex: 2,
     },
   ];
+  const initialPortalAngles = portals.map((portal) => portal.angle);
 
   // Pre-rendered glowing circular portal sprites for crisp glow
   const portalSprites = portals.map((p) => {
@@ -256,6 +261,7 @@
     phase: i * 0.7,
     drift: (i % 3 + 1) * 4,
   }));
+  const initialStarPositions = stars.map((star) => star.x);
 
   // Player spaceship starts on the left side
   const ship = {
@@ -276,12 +282,24 @@
   let hazardTimer = 0;
 
   function resetGame() {
-    state.mode = "playing";
+    state.mode = "level1";
     state.score = 0;
     state.timeLeft = 60;
     state.elapsedTime = 0;
     state.energy = 100;
+    state.maxEnergy = 100;
     state.level = 1;
+    state.time = 0;
+    state.activePortalIndex = 0;
+    state.warpCooldown = 0;
+    state.hitFlash = 0;
+    state.safeFlash = 0;
+    state.shake = 0;
+    state.safeRuleIndex = 0;
+    state.lastSafePortalId = -1;
+    state.ruleFlash = 0;
+    state.ruleTimer = 16;
+    state.ruleDuration = 16;
     state.level1SafeCount = 0;
     state.level1Elapsed = 0;
     state.level2SafeCount = 0;
@@ -289,11 +307,13 @@
     state.incorrectSelections = 0;
     state.powerBoost = false;
     state.gravityInverted = false;
-    state.activePortalIndex = 0;
-    state.warpCooldown = 0;
-    state.hitFlash = 0;
-    state.safeFlash = 0;
-    state.shake = 0;
+    keys.clear();
+    portals.forEach((portal, index) => {
+      portal.angle = initialPortalAngles[index];
+    });
+    stars.forEach((star, index) => {
+      star.x = initialStarPositions[index];
+    });
     shuffleRuleAndIndicators();
 
     ship.x = 115;
@@ -317,6 +337,7 @@
     for (let i = 0; i < 3; i++) spawnAsteroid();
 
     syncHUD();
+    updateBadgeHighlight();
     overlay.classList.remove("visible");
   }
 
@@ -480,7 +501,7 @@
   }
 
   function triggerPowerSwitch() {
-    if (state.mode !== "playing" || state.level < 2) return;
+    if (!isPlaying() || state.level < 2) return;
     if (!spendEnergy(ENV_SWITCH_ENERGY_COST)) return;
     state.powerBoost = !state.powerBoost;
     assignPortalIndicators();
@@ -497,7 +518,7 @@
   }
 
   function triggerGravitySwitch() {
-    if (state.mode !== "playing" || state.level < 2) return;
+    if (!isPlaying() || state.level < 2) return;
     if (!spendEnergy(ENV_SWITCH_ENERGY_COST)) return;
     state.gravityInverted = !state.gravityInverted;
     state.ruleFlash = 1;
@@ -513,7 +534,7 @@
   }
 
   function selectPortal(index) {
-    if (state.mode !== "playing") return;
+    if (!isPlaying()) return;
     const target = portals[index];
     if (!target) return;
 
@@ -574,7 +595,7 @@
         state.level1SafeCount += 1;
         if (state.level1SafeCount >= LEVEL1_SAFE_TARGET) {
           state.score += 100;
-          state.mode = "victory";
+          state.mode = "level1Victory";
           emitBurst(470, H / 2, "#ffbe3b", 40, 220);
           overlayTitle.textContent = "LEVEL 1 COMPLETE!";
           overlayText.textContent = `Score: ${state.score}  •  Completion Time: ${state.level1Elapsed.toFixed(1)}s. You mastered the basic wormhole rules!`;
@@ -633,7 +654,7 @@
   }
 
   function gameOver(reason) {
-    state.mode = "gameover";
+    state.mode = "gameOver";
     overlayTitle.textContent = reason === "time" ? "TIME UP" : "OUT OF ENERGY";
     overlayText.textContent = `Score: ${state.score}  •  Level ${state.level} reached. Ready to launch again?`;
     startBtn.textContent = "Play Again";
@@ -644,7 +665,7 @@
     state.level2SafeCount += 1;
     if (state.level2SafeCount < LEVEL2_SAFE_TARGET) return false;
 
-    state.mode = "victory";
+    state.mode = "gameVictory";
     overlayTitle.textContent = "LEVEL 2 COMPLETE!";
     overlayText.textContent = `Score: ${state.score}  •  Safe selections: ${LEVEL2_SAFE_TARGET}/${LEVEL2_SAFE_TARGET}. You mastered the changing indicators and energy switches!`;
     startBtn.textContent = "Play Again";
@@ -701,7 +722,7 @@
       if (rp.life <= 0) selectionRipples.splice(i, 1);
     }
 
-    if (state.mode !== "playing") return;
+    if (!isPlaying()) return;
 
     state.elapsedTime += dt;
 
@@ -1048,7 +1069,7 @@
   }
 
   function drawTutorialCard() {
-    if (state.level !== 1 || state.mode !== "playing") return;
+    if (state.mode !== "level1") return;
     const rule = INDICATOR_TYPES[state.safeRuleIndex];
     const cx = 470;
     const cy = H - 46;
@@ -1216,7 +1237,7 @@
   }
 
   function drawTutorialCard() {
-    if (state.level !== 1 || state.mode !== "playing") return;
+    if (state.mode !== "level1") return;
     const rule = INDICATOR_TYPES[state.safeRuleIndex];
     const cx = 470;
     const cy = H - 46;
@@ -1325,7 +1346,7 @@
   }
 
   function drawTutorialCard() {
-    if (state.level !== 1 || state.mode !== "playing") return;
+    if (state.mode !== "level1") return;
     const rule = INDICATOR_TYPES[state.safeRuleIndex];
     const cx = 470;
     const cy = H - 46;
@@ -1453,7 +1474,7 @@
   }
 
   function drawTutorialCard() {
-    if (state.level !== 1 || state.mode !== "playing") return;
+    if (state.mode !== "level1") return;
     const rule = INDICATOR_TYPES[state.safeRuleIndex];
     const cx = 470;
     const cy = H - 46;
@@ -1615,7 +1636,7 @@
     }
     keys.add(e.code);
 
-    if (state.mode === "playing") {
+    if (isPlaying()) {
       if (e.code === "Space") switchNextPortal();
       else if (e.code === "Digit1") warpToPortal(0);
       else if (e.code === "Digit2") warpToPortal(1);
@@ -1623,8 +1644,7 @@
       else if (e.code === "KeyP" && !e.repeat) triggerPowerSwitch();
       else if (e.code === "KeyG" && !e.repeat) triggerGravitySwitch();
     } else if (e.code === "Enter" || e.code === "Space") {
-      if (state.mode === "victory" && state.level === 1) startLevel2();
-      else resetGame();
+      handleOverlayAction();
     }
   });
 
@@ -1633,7 +1653,7 @@
   });
 
   canvas.addEventListener("click", (e) => {
-    if (state.mode !== "playing") return;
+    if (!isPlaying()) return;
     const rect = canvas.getBoundingClientRect();
     const scaleX = W / rect.width;
     const scaleY = H / rect.height;
@@ -1664,7 +1684,7 @@
   });
 
   function startLevel2() {
-    state.mode = "playing";
+    state.mode = "level2";
     state.level = 2;
     state.level2SafeCount = 0;
     state.timeLeft = Math.min(99, state.timeLeft + 15);
@@ -1682,9 +1702,20 @@
     syncHUD();
   }
 
+  function handleOverlayAction() {
+    if (state.mode === "level1Victory") {
+      startLevel2();
+    } else if (
+      state.mode === "menu" ||
+      state.mode === "gameVictory" ||
+      state.mode === "gameOver"
+    ) {
+      resetGame();
+    }
+  }
+
   startBtn.addEventListener("click", () => {
-    if (state.mode === "victory" && state.level === 1) startLevel2();
-    else resetGame();
+    handleOverlayAction();
   });
 
   requestAnimationFrame(loop);
