@@ -36,6 +36,8 @@
     hitFlash: 0,
     shake: 0,
     safeRuleIndex: 0,
+    lastSafePortalId: -1,
+    ruleFlash: 0,
     ruleTimer: 5.5,
   };
 
@@ -297,6 +299,7 @@
   }
 
   function shuffleRuleAndIndicators(forceNew = false) {
+    // Always pick a new rule when forced
     let nextRule = Math.floor(Math.random() * INDICATOR_TYPES.length);
     if (forceNew && INDICATOR_TYPES.length > 1) {
       while (nextRule === state.safeRuleIndex) {
@@ -304,15 +307,28 @@
       }
     }
     state.safeRuleIndex = nextRule;
-    const safePortalId = Math.floor(Math.random() * portals.length);
+
+    // Always move the safe portal to a different wormhole than last time
+    let safePortalId = Math.floor(Math.random() * portals.length);
+    if (portals.length > 1 && state.lastSafePortalId >= 0) {
+      while (safePortalId === state.lastSafePortalId) {
+        safePortalId = Math.floor(Math.random() * portals.length);
+      }
+    }
+    state.lastSafePortalId = safePortalId;
+
+    // Assign matching indicator ONLY to the new safe portal; others get non-matching indicators
+    const otherTypes = INDICATOR_TYPES.map((_, i) => i).filter((i) => i !== state.safeRuleIndex);
     for (const p of portals) {
       if (p.id === safePortalId) {
         p.indicatorIndex = state.safeRuleIndex;
       } else {
-        p.indicatorIndex = Math.floor(Math.random() * INDICATOR_TYPES.length);
+        p.indicatorIndex = otherTypes[Math.floor(Math.random() * otherTypes.length)];
       }
     }
+
     state.ruleTimer = Math.max(3.2, 6.0 - state.level * 0.45);
+    state.ruleFlash = 1;
   }
 
   function selectPortal(index) {
@@ -423,6 +439,7 @@
     if (state.warpCooldown > 0) state.warpCooldown = Math.max(0, state.warpCooldown - dt);
     if (state.hitFlash > 0) state.hitFlash = Math.max(0, state.hitFlash - dt * 2.5);
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 24);
+    if (state.ruleFlash > 0) state.ruleFlash = Math.max(0, state.ruleFlash - dt * 2.2);
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
@@ -865,14 +882,18 @@
     const rule = INDICATOR_TYPES[state.safeRuleIndex];
     const cx = 470;
     const cy = 62;
+    const scale = 1 + state.ruleFlash * 0.08;
     ctx.save();
-    ctx.fillStyle = "rgba(8, 14, 34, 0.88)";
-    ctx.strokeStyle = rule.color;
-    ctx.lineWidth = 2;
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = state.ruleFlash > 0.1 ? "rgba(18, 30, 62, 0.96)" : "rgba(8, 14, 34, 0.88)";
+    ctx.strokeStyle = state.ruleFlash > 0.25 ? "#ffffff" : rule.color;
+    ctx.lineWidth = state.ruleFlash > 0.25 ? 3 : 2;
     ctx.shadowColor = rule.color;
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = 14 + state.ruleFlash * 16;
     ctx.beginPath();
-    ctx.roundRect(cx - 155, cy - 20, 310, 40, 20);
+    ctx.roundRect(-165, -20, 330, 40, 20);
     ctx.fill();
     ctx.stroke();
     ctx.shadowBlur = 0;
@@ -881,7 +902,8 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#e8eeff";
-    ctx.fillText(`SAFE RULE:  ${rule.glyph} ${rule.label}  (match to survive)`, cx, cy + 1);
+    const prefix = state.ruleFlash > 0.2 ? "NEW RULE:  " : "SAFE RULE:  ";
+    ctx.fillText(`${prefix}${rule.glyph} ${rule.label}  (match to survive)`, 0, 1);
     ctx.restore();
   }
 
