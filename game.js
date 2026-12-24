@@ -31,45 +31,87 @@
 
   const keys = new Set();
 
-  // Three visible wormhole portals aligned vertically on the right
+  // Three visually distinct wormhole portals aligned vertically on the right
   const portals = [
     {
       id: 0,
+      number: "1",
       name: "ALPHA",
+      style: "spiral",
       x: 845,
       y: 120,
       radius: 44,
       color: "#2de2e6",
-      glow: "rgba(45, 226, 230, 0.45)",
-      inner: "#073b4c",
+      accent: "#9bf6ff",
+      glow: "rgba(45, 226, 230, 0.55)",
+      inner: "#063b47",
       angle: 0,
-      speed: 1.4,
+      speed: 1.65,
     },
     {
       id: 1,
+      number: "2",
       name: "BETA",
+      style: "petals",
       x: 845,
       y: 290,
       radius: 44,
       color: "#ff4fd8",
-      glow: "rgba(255, 79, 216, 0.45)",
+      accent: "#ffb3ee",
+      glow: "rgba(255, 79, 216, 0.55)",
       inner: "#3d0c35",
       angle: 2.1,
-      speed: -1.7,
+      speed: -2.05,
     },
     {
       id: 2,
+      number: "3",
       name: "GAMMA",
+      style: "orbits",
       x: 845,
       y: 460,
       radius: 44,
       color: "#ffbe3b",
-      glow: "rgba(255, 190, 59, 0.45)",
+      accent: "#fff0a6",
+      glow: "rgba(255, 190, 59, 0.55)",
       inner: "#4a3005",
       angle: 4.2,
-      speed: 1.55,
+      speed: 1.9,
     },
   ];
+
+  // Pre-rendered glowing circular portal sprites for crisp glow
+  const portalSprites = portals.map((p) => {
+    const size = p.radius * 3.8;
+    const off = document.createElement("canvas");
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext("2d");
+    const c = size / 2;
+
+    const halo = octx.createRadialGradient(c, c, p.radius * 0.2, c, c, c);
+    halo.addColorStop(0, p.glow);
+    halo.addColorStop(0.5, p.glow.replace("0.55", "0.22"));
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    octx.fillStyle = halo;
+    octx.beginPath();
+    octx.arc(c, c, c, 0, Math.PI * 2);
+    octx.fill();
+
+    const core = octx.createRadialGradient(c, c, 3, c, c, p.radius * 0.9);
+    core.addColorStop(0, "#02030a");
+    core.addColorStop(0.68, p.inner);
+    core.addColorStop(0.92, p.color);
+    core.addColorStop(1, p.accent);
+    octx.fillStyle = core;
+    octx.beginPath();
+    octx.arc(c, c, p.radius * 0.9, 0, Math.PI * 2);
+    octx.fill();
+
+    return off;
+  });
+
+  let floatingTexts = [];
 
   // Background planets positioned in the central space area
   const planets = [
@@ -161,6 +203,7 @@
     orbs = [];
     asteroids = [];
     particles = [];
+    floatingTexts = [];
     spawnTimer = 0;
 
     for (let i = 0; i < 4; i++) spawnOrb();
@@ -299,6 +342,13 @@
       if (pt.life <= 0) particles.splice(i, 1);
     }
 
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 28 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
     if (state.mode !== "playing") return;
 
     // Countdown timer
@@ -348,11 +398,47 @@
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
 
-    // Keep ship inside left + central space area
-    ship.x = Math.max(30, Math.min(W - 155, ship.x));
+    // Keep ship inside full arena so it can fly into the wormholes
+    ship.x = Math.max(30, Math.min(W - 30, ship.x));
     ship.y = Math.max(26, Math.min(H - 26, ship.y));
 
     if (ship.invuln > 0) ship.invuln = Math.max(0, ship.invuln - dt);
+
+    // Spaceship-to-portal collision detection
+    if (state.warpCooldown <= 0) {
+      for (const p of portals) {
+        const dist = Math.hypot(ship.x - p.x, ship.y - p.y);
+        if (dist < ship.radius + p.radius * 0.82) {
+          const isNew = p.id !== state.activePortalIndex;
+          state.activePortalIndex = p.id;
+          state.warpCooldown = 0.55;
+          state.shake = 6;
+          ship.invuln = Math.max(ship.invuln, 0.45);
+
+          const bonus = isNew ? 25 * state.level : 10 * state.level;
+          state.score += bonus;
+          state.energy = Math.min(state.maxEnergy, state.energy + 18);
+
+          emitBurst(p.x, p.y, p.color, 26, 175);
+          floatingTexts.push({
+            x: p.x - 45,
+            y: p.y - 20,
+            text: `PORTAL #${p.number} +${bonus}`,
+            color: p.accent,
+            life: 0.9,
+          });
+
+          // Warp ship back to left launch zone aligned with the entered portal
+          ship.x = 115;
+          ship.y = p.y;
+          ship.vx = 180;
+          ship.vy = 0;
+          ship.angle = 0;
+          emitBurst(ship.x, ship.y, p.color, 20, 140);
+          break;
+        }
+      }
+    }
 
     // Collect star shards
     for (let i = orbs.length - 1; i >= 0; i--) {
@@ -534,52 +620,90 @@
       const isActive = p.id === state.activePortalIndex;
       const pulse = 1 + Math.sin(state.time * 3.2 + p.id * 2) * 0.06;
       const r = p.radius * pulse;
+      const sprite = portalSprites[p.id];
 
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.7);
-      halo.addColorStop(0, p.glow);
-      halo.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
-      ctx.fill();
+      // Draw pre-rendered glowing circular portal sprite
+      const drawSize = sprite.width * pulse;
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
 
-      const core = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 0.88);
-      core.addColorStop(0, "#02030a");
-      core.addColorStop(0.7, p.inner);
-      core.addColorStop(1, p.color);
-      ctx.fillStyle = core;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
-      ctx.fill();
-
+      // Unique per-portal animation
       ctx.save();
-      ctx.rotate(p.angle);
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = isActive ? 4 : 2.5;
-      for (let i = 0; i < 3; i++) {
+      if (p.style === "spiral") {
+        // Portal 1 (Alpha): Rotating spiral arcs
+        ctx.rotate(p.angle);
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = isActive ? 3.5 : 2.4;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc(0, 0, r * (0.48 + i * 0.2), i * 1.15, i * 1.15 + Math.PI * 1.15);
+          ctx.stroke();
+        }
+      } else if (p.style === "petals") {
+        // Portal 2 (Beta): Counter-rotating radial wave petals
+        ctx.rotate(p.angle);
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = isActive ? 3 : 2.2;
+        for (let i = 0; i < 6; i++) {
+          ctx.save();
+          ctx.rotate((i / 6) * Math.PI * 2);
+          ctx.beginPath();
+          ctx.ellipse(r * 0.56, 0, r * 0.22, r * 0.1, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else {
+        // Portal 3 (Gamma): Orbiting energy sparks + dashed shimmer ring
+        ctx.rotate(p.angle);
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
         ctx.beginPath();
-        ctx.arc(0, 0, r * (0.52 + i * 0.2), i * 1.1, i * 1.1 + Math.PI * 1.15);
+        ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = p.accent;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * r * 0.88, Math.sin(a) * r * 0.88, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
+
+      // Identification number badge in the center of the portal
+      ctx.fillStyle = "rgba(4, 7, 18, 0.82)";
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "800 15px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(p.number, 0, 1);
+      ctx.textBaseline = "alphabetic";
 
       if (isActive) {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
-        ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 1.2, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
       ctx.font = "700 11px 'Segoe UI', sans-serif";
-      ctx.textAlign = "center";
       ctx.fillStyle = p.color;
-      ctx.fillText(`${p.id + 1} · ${p.name}`, 0, r + 18);
+      ctx.fillText(p.name, 0, r + 18);
 
       ctx.restore();
     }
@@ -681,6 +805,19 @@
     ctx.globalAlpha = 1;
   }
 
+  function drawFloatingTexts() {
+    ctx.save();
+    ctx.font = "700 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    for (const ft of floatingTexts) {
+      ctx.globalAlpha = Math.max(0, ft.life / 0.9);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -696,6 +833,7 @@
     drawAsteroids();
     drawParticles();
     drawShip();
+    drawFloatingTexts();
 
     if (state.hitFlash > 0) {
       ctx.fillStyle = `rgba(255, 70, 90, ${state.hitFlash * 0.35})`;
@@ -735,6 +873,13 @@
   });
 
   canvas.addEventListener("click", (e) => {
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 28 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
     if (state.mode !== "playing") return;
     const rect = canvas.getBoundingClientRect();
     const scaleX = W / rect.width;
