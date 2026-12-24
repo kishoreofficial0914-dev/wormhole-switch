@@ -40,6 +40,7 @@
     lastSafePortalId: -1,
     ruleFlash: 0,
     ruleTimer: 16,
+    ruleDuration: 16,
     level1SafeCount: 0,
   };
 
@@ -354,8 +355,8 @@
   }
 
   function shuffleRuleAndIndicators(forceNew = false) {
-    // Keep Level 1 simple: use only the 3 color indicators (GREEN, RED, BLUE)
-    const poolSize = state.level === 1 ? 3 : INDICATOR_TYPES.length;
+    // Progressive indicator variety: L1 = 3 colors, L2 = +ARROW, L3+ = all 5 (+STAR)
+    const poolSize = state.level === 1 ? 3 : state.level === 2 ? 4 : INDICATOR_TYPES.length;
     let nextRule = Math.floor(Math.random() * poolSize);
     if (forceNew && poolSize > 1) {
       while (nextRule === state.safeRuleIndex) {
@@ -373,20 +374,29 @@
     }
     state.lastSafePortalId = safePortalId;
 
-    // Assign matching indicator ONLY to the new safe portal; others get non-matching indicators
+    // Guarantee exactly ONE clearly identifiable safe wormhole; others get distinct non-matching indicators
     const otherTypes = INDICATOR_TYPES.slice(0, poolSize)
       .map((_, i) => i)
       .filter((i) => i !== state.safeRuleIndex);
+    // Shuffle otherTypes so the two unsafe portals also show varied combinations
+    for (let i = otherTypes.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [otherTypes[i], otherTypes[j]] = [otherTypes[j], otherTypes[i]];
+    }
+    let otherIdx = 0;
     for (const p of portals) {
       if (p.id === safePortalId) {
         p.indicatorIndex = state.safeRuleIndex;
       } else {
-        p.indicatorIndex = otherTypes[Math.floor(Math.random() * otherTypes.length)];
+        p.indicatorIndex = otherTypes[otherIdx % otherTypes.length];
+        otherIdx += 1;
       }
     }
 
-    // Level 1 is a beginner-friendly tutorial with generous time to read the rule
-    state.ruleTimer = state.level === 1 ? 16 : Math.max(3.2, 6.0 - state.level * 0.45);
+    // Indicators rotate faster as the level increases
+    const duration = state.level === 1 ? 16 : Math.max(2.2, 6.2 - state.level * 0.65);
+    state.ruleTimer = duration;
+    state.ruleDuration = duration;
     state.ruleFlash = 1;
   }
 
@@ -1083,7 +1093,14 @@
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#e8eeff";
     const prefix = state.ruleFlash > 0.2 ? "NEW RULE:  " : "SAFE RULE:  ";
-    ctx.fillText(`${prefix}${rule.glyph} ${rule.label}  (match to survive)`, 0, 1);
+    ctx.fillText(`${prefix}${rule.glyph} ${rule.label}  (match to survive)`, 0, -1);
+
+    // Subtle countdown progress bar showing how quickly indicators will rotate
+    const ratio = Math.max(0, Math.min(1, state.ruleTimer / Math.max(0.1, state.ruleDuration)));
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fillRect(-135, 12, 270, 3);
+    ctx.fillStyle = ratio < 0.3 ? "#fb7185" : rule.color;
+    ctx.fillRect(-135, 12, 270 * ratio, 3);
     ctx.restore();
   }
 
