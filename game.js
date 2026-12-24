@@ -380,7 +380,8 @@
       }
     }
 
-    state.ruleTimer = Math.max(3.2, 6.0 - state.level * 0.45);
+    // Level 1 is a beginner-friendly tutorial with generous time to read the rule
+    state.ruleTimer = state.level === 1 ? 14 : Math.max(3.2, 6.0 - state.level * 0.45);
     state.ruleFlash = 1;
   }
 
@@ -677,10 +678,11 @@
       }
     }
 
-    // Spawn asteroids
+    // Level 1 tutorial has fewer, slower asteroids
     spawnTimer += dt;
-    const targetAsteroids = Math.min(8, 3 + state.level);
-    if (spawnTimer > Math.max(0.75, 1.6 - state.level * 0.12) && asteroids.length < targetAsteroids) {
+    const targetAsteroids = state.level === 1 ? 2 : Math.min(8, 3 + state.level);
+    const spawnInterval = state.level === 1 ? 2.8 : Math.max(0.75, 1.6 - state.level * 0.12);
+    if (spawnTimer > spawnInterval && asteroids.length < targetAsteroids) {
       spawnTimer = 0;
       spawnAsteroid();
     }
@@ -827,8 +829,50 @@
         ctx.restore();
       }
 
+      // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
+      if (state.level === 1 && matchesRule) {
+        const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
+        ctx.save();
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.38 * hintPulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.restore();
     }
+  }
+
+  function drawTutorialCard() {
+    if (state.level !== 1 || state.mode !== "playing") return;
+    const rule = INDICATOR_TYPES[state.safeRuleIndex];
+    const cx = 470;
+    const cy = H - 46;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 16, 38, 0.88)";
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 255, cy - 22, 510, 44, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#34d399";
+    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+
+    ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#e8eeff";
+    ctx.fillText(
+      `Find the wormhole showing ${rule.glyph} ${rule.label}, then click it or press 1, 2, or 3!`,
+      cx,
+      cy + 9
+    );
+    ctx.restore();
   }
 
   function drawPortals() {
@@ -945,8 +989,50 @@
       ctx.fillText(`${ind.glyph} ${ind.label}`, 0, by + 0.5);
       ctx.textBaseline = "alphabetic";
 
+      // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
+      if (state.level === 1 && matchesRule) {
+        const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
+        ctx.save();
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.38 * hintPulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.restore();
     }
+  }
+
+  function drawTutorialCard() {
+    if (state.level !== 1 || state.mode !== "playing") return;
+    const rule = INDICATOR_TYPES[state.safeRuleIndex];
+    const cx = 470;
+    const cy = H - 46;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 16, 38, 0.88)";
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 255, cy - 22, 510, 44, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#34d399";
+    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+
+    ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#e8eeff";
+    ctx.fillText(
+      `Find the wormhole showing ${rule.glyph} ${rule.label}, then click it or press 1, 2, or 3!`,
+      cx,
+      cy + 9
+    );
+    ctx.restore();
   }
 
   function drawSafetyRuleBanner() {
@@ -1007,8 +1093,50 @@
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
       ctx.fill();
+      // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
+      if (state.level === 1 && matchesRule) {
+        const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
+        ctx.save();
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.38 * hintPulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.restore();
     }
+  }
+
+  function drawTutorialCard() {
+    if (state.level !== 1 || state.mode !== "playing") return;
+    const rule = INDICATOR_TYPES[state.safeRuleIndex];
+    const cx = 470;
+    const cy = H - 46;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 16, 38, 0.88)";
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 255, cy - 22, 510, 44, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#34d399";
+    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+
+    ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#e8eeff";
+    ctx.fillText(
+      `Find the wormhole showing ${rule.glyph} ${rule.label}, then click it or press 1, 2, or 3!`,
+      cx,
+      cy + 9
+    );
+    ctx.restore();
   }
 
   function drawAsteroids() {
@@ -1027,8 +1155,50 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      // In Level 1 tutorial, add a gentle pulsing green hint ring on the safe wormhole
+      if (state.level === 1 && matchesRule) {
+        const hintPulse = 1 + Math.sin(state.time * 5) * 0.08;
+        ctx.save();
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.38 * hintPulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.restore();
     }
+  }
+
+  function drawTutorialCard() {
+    if (state.level !== 1 || state.mode !== "playing") return;
+    const rule = INDICATOR_TYPES[state.safeRuleIndex];
+    const cx = 470;
+    const cy = H - 46;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 16, 38, 0.88)";
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 255, cy - 22, 510, 44, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#34d399";
+    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+
+    ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#e8eeff";
+    ctx.fillText(
+      `Find the wormhole showing ${rule.glyph} ${rule.label}, then click it or press 1, 2, or 3!`,
+      cx,
+      cy + 9
+    );
+    ctx.restore();
   }
 
   function drawShip() {
@@ -1132,6 +1302,7 @@
     drawAsteroids();
     drawParticles();
     drawShip();
+    drawTutorialCard();
     drawFloatingTexts();
 
     if (state.safeFlash > 0) {
