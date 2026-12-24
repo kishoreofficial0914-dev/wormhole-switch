@@ -78,6 +78,10 @@ body {
   line-height: 1.1;
 }
 
+.stats > .stat[hidden] {
+  display: none;
+}
+
 .stat .label {
   font-size: 0.65rem;
   letter-spacing: 0.12em;

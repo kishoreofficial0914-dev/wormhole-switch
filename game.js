@@ -6,6 +6,8 @@
   const timerEl = document.getElementById("timerValue");
   const energyEl = document.getElementById("energyValue");
   const energyFillEl = document.getElementById("energyFill");
+  const objectiveStatEl = document.getElementById("objectiveStat");
+  const objectiveEl = document.getElementById("objectiveValue");
   const levelEl = document.getElementById("levelValue");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
@@ -25,9 +27,11 @@
   const WRONG_SELECTION_ENERGY_COST = 12;
   const PORTAL_COLLISION_ENERGY_COST = 20;
   const ENV_SWITCH_ENERGY_COST = 10;
+  const LEVEL1_SAFE_TARGET = 5;
+  const LEVEL2_SAFE_TARGET = 8;
 
   const state = {
-    mode: "title", // "title" | "playing" | "gameover"
+    mode: "title", // "title" | "playing" | "victory" | "gameover"
     score: 0,
     timeLeft: 60,
     energy: 100,
@@ -46,6 +50,7 @@
     ruleDuration: 16,
     level1SafeCount: 0,
     level1Elapsed: 0,
+    level2SafeCount: 0,
     powerBoost: false,
     gravityInverted: false,
   };
@@ -272,6 +277,7 @@
     state.level = 1;
     state.level1SafeCount = 0;
     state.level1Elapsed = 0;
+    state.level2SafeCount = 0;
     state.powerBoost = false;
     state.gravityInverted = false;
     state.activePortalIndex = 0;
@@ -310,6 +316,8 @@
     timerEl.textContent = `${Math.ceil(state.timeLeft)}s`;
     energyEl.textContent = String(Math.round(state.energy));
     energyFillEl.style.width = `${Math.max(0, Math.min(100, (state.energy / state.maxEnergy) * 100))}%`;
+    objectiveEl.textContent = `${state.level2SafeCount}/${LEVEL2_SAFE_TARGET}`;
+    objectiveStatEl.hidden = state.level !== 2;
     levelEl.textContent = String(state.level);
   }
 
@@ -547,7 +555,7 @@
 
       if (state.level === 1) {
         state.level1SafeCount += 1;
-        if (state.level1SafeCount >= 5) {
+        if (state.level1SafeCount >= LEVEL1_SAFE_TARGET) {
           state.score += 100;
           state.mode = "victory";
           emitBurst(470, H / 2, "#ffbe3b", 40, 220);
@@ -559,6 +567,11 @@
           syncHUD();
           return;
         }
+      }
+
+      if (state.level === 2 && recordLevel2SafeSelection()) {
+        updateBadgeHighlight();
+        return;
       }
 
       // Dynamically change the safety rule after every successful selection
@@ -608,6 +621,19 @@
     overlayText.textContent = `Score: ${state.score}  •  Level ${state.level} reached. Ready to launch again?`;
     startBtn.textContent = "Play Again";
     overlay.classList.add("visible");
+  }
+
+  function recordLevel2SafeSelection() {
+    state.level2SafeCount += 1;
+    if (state.level2SafeCount < LEVEL2_SAFE_TARGET) return false;
+
+    state.mode = "victory";
+    overlayTitle.textContent = "LEVEL 2 COMPLETE!";
+    overlayText.textContent = `Score: ${state.score}  •  Safe selections: ${LEVEL2_SAFE_TARGET}/${LEVEL2_SAFE_TARGET}. You mastered the changing indicators and energy switches!`;
+    startBtn.textContent = "Play Again";
+    overlay.classList.add("visible");
+    syncHUD();
+    return true;
   }
 
   function update(dt) {
@@ -723,6 +749,7 @@
     if (ship.invuln > 0) ship.invuln = Math.max(0, ship.invuln - dt);
 
     // Spaceship-to-portal collision detection
+    let level2Complete = false;
     if (state.warpCooldown <= 0) {
       for (const p of portals) {
         const dist = Math.hypot(ship.x - p.x, ship.y - p.y);
@@ -747,6 +774,9 @@
               color: "#34d399",
               life: 0.95,
             });
+            if (state.level === 2) {
+              level2Complete = recordLevel2SafeSelection();
+            }
           } else {
             state.hitFlash = 0.55;
             state.shake = 10;
@@ -761,7 +791,7 @@
             if (!spendEnergy(PORTAL_COLLISION_ENERGY_COST)) return;
           }
 
-          shuffleRuleAndIndicators(true);
+          if (!level2Complete) shuffleRuleAndIndicators(true);
 
           // Warp ship back to left launch zone aligned with the entered portal
           ship.x = 115;
@@ -770,6 +800,10 @@
           ship.vy = 0;
           ship.angle = 0;
           emitBurst(ship.x, ship.y, p.color, 20, 140);
+          if (level2Complete) {
+            updateBadgeHighlight();
+            return;
+          }
           break;
         }
       }
@@ -784,13 +818,6 @@
         orbs.splice(i, 1);
         state.score += 10 * state.level;
         state.energy = Math.min(state.maxEnergy, state.energy + 12);
-
-        // Level up every 100 * level points
-        if (state.score >= state.level * 100) {
-          state.level += 1;
-          state.timeLeft = Math.min(99, state.timeLeft + 10);
-          emitBurst(ship.x, ship.y, "#ffbe3b", 26, 170);
-        }
 
         spawnOrb();
       }
@@ -1017,7 +1044,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / ${LEVEL1_SAFE_TARGET} SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
@@ -1185,7 +1212,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / ${LEVEL1_SAFE_TARGET} SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
@@ -1294,7 +1321,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / ${LEVEL1_SAFE_TARGET} SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
@@ -1422,7 +1449,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / ${LEVEL1_SAFE_TARGET} SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
@@ -1575,7 +1602,7 @@
       else if (e.code === "KeyP" && !e.repeat) triggerPowerSwitch();
       else if (e.code === "KeyG" && !e.repeat) triggerGravitySwitch();
     } else if (e.code === "Enter" || e.code === "Space") {
-      if (state.mode === "victory") startLevel2();
+      if (state.mode === "victory" && state.level === 1) startLevel2();
       else resetGame();
     }
   });
@@ -1618,6 +1645,7 @@
   function startLevel2() {
     state.mode = "playing";
     state.level = 2;
+    state.level2SafeCount = 0;
     state.timeLeft = Math.min(99, state.timeLeft + 15);
     state.energy = state.maxEnergy;
     ship.invuln = 1.0;
@@ -1634,7 +1662,7 @@
   }
 
   startBtn.addEventListener("click", () => {
-    if (state.mode === "victory") startLevel2();
+    if (state.mode === "victory" && state.level === 1) startLevel2();
     else resetGame();
   });
 
