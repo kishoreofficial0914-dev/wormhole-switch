@@ -249,8 +249,10 @@
 
   let orbs = [];
   let asteroids = [];
+  let hazards = [];
   let particles = [];
   let spawnTimer = 0;
+  let hazardTimer = 0;
 
   function resetGame() {
     state.mode = "playing";
@@ -276,11 +278,13 @@
 
     orbs = [];
     asteroids = [];
+    hazards = [];
     particles = [];
     floatingTexts = [];
     selectionRipples = [];
     travelBeams = [];
     spawnTimer = 0;
+    hazardTimer = 0;
 
     for (let i = 0; i < 4; i++) spawnOrb();
     for (let i = 0; i < 3; i++) spawnAsteroid();
@@ -715,6 +719,54 @@
       }
     }
 
+    // Animated plasma hazards in Level 2+
+    if (state.level >= 2) {
+      hazardTimer += dt;
+      if (hazardTimer > Math.max(2.6, 4.8 - state.level * 0.4) && hazards.length < 2) {
+        hazardTimer = 0;
+        const y = 110 + Math.random() * (H - 220);
+        hazards.push({
+          y,
+          vy: (Math.random() < 0.5 ? 1 : -1) * (22 + Math.random() * 18),
+          width: 480,
+          x: 230,
+          life: 3.4,
+          maxLife: 3.4,
+          active: false,
+        });
+      }
+
+      for (let i = hazards.length - 1; i >= 0; i--) {
+        const hz = hazards[i];
+        hz.life -= dt;
+        hz.y += hz.vy * dt;
+        if (hz.y < 95 || hz.y > H - 70) hz.vy *= -1;
+        hz.active = hz.life < hz.maxLife - 0.9;
+
+        if (
+          hz.active &&
+          ship.invuln <= 0 &&
+          ship.x > hz.x &&
+          ship.x < hz.x + hz.width &&
+          Math.abs(ship.y - hz.y) < ship.radius + 7
+        ) {
+          state.energy = Math.max(0, state.energy - 18);
+          state.hitFlash = 0.5;
+          state.shake = 9;
+          ship.invuln = 0.9;
+          playWarningSound();
+          emitBurst(ship.x, ship.y, "#ff4fd8", 18, 145);
+          if (state.energy <= 0) {
+            syncHUD();
+            gameOver("energy");
+            return;
+          }
+        }
+
+        if (hz.life <= 0) hazards.splice(i, 1);
+      }
+    }
+
     // Level 1 tutorial has fewer, slower asteroids
     spawnTimer += dt;
     const targetAsteroids = state.level === 1 ? 2 : Math.min(8, 3 + state.level);
@@ -922,8 +974,15 @@
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      // Draw pre-rendered glowing circular portal sprite
-      const drawSize = sprite.width * pulse;
+      // Draw pre-rendered glowing circular portal sprite (brighter in Level 2+)
+      const drawSize = sprite.width * pulse * (state.level >= 2 ? 1.1 : 1);
+      if (state.level >= 2) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.25 + 0.1 * Math.sin(state.time * 6 + p.id);
+        ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        ctx.restore();
+      }
       ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
 
       // Unique per-portal animation
@@ -1183,6 +1242,53 @@
     ctx.restore();
   }
 
+  function drawHazardsAndEnvIndicators() {
+    if (state.level < 2) return;
+
+    // Animated plasma sweep hazards
+    for (const hz of hazards) {
+      ctx.save();
+      if (!hz.active) {
+        // Telegraph warning line
+        ctx.strokeStyle = "rgba(255, 190, 59, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(hz.x, hz.y);
+        ctx.lineTo(hz.x + hz.width, hz.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        // Active plasma beam
+        ctx.strokeStyle = "#ff4fd8";
+        ctx.lineWidth = 8;
+        ctx.shadowColor = "#ff4fd8";
+        ctx.shadowBlur = 18;
+        ctx.globalAlpha = 0.75 + 0.2 * Math.sin(state.time * 24);
+        ctx.beginPath();
+        ctx.moveTo(hz.x, hz.y);
+        ctx.lineTo(hz.x + hz.width, hz.y);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Environmental switch indicator chevrons along the central arena borders
+    const rule = INDICATOR_TYPES[state.safeRuleIndex];
+    const pulse = 0.35 + 0.45 * Math.sin(state.time * 5) + state.ruleFlash * 0.4;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, pulse);
+    ctx.fillStyle = rule.color;
+    ctx.font = "700 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`»  ${rule.glyph}  »`, 220, H - 18);
+    ctx.fillText(`«  ${rule.glyph}  «`, 720, H - 18);
+    ctx.restore();
+  }
+
   function drawAsteroids() {
     for (const a of asteroids) {
       ctx.save();
@@ -1343,6 +1449,7 @@
       ctx.restore();
     }
     drawOrbs();
+    drawHazardsAndEnvIndicators();
     drawAsteroids();
     drawParticles();
     drawShip();
