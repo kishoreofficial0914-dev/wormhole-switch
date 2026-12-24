@@ -42,6 +42,7 @@
     ruleTimer: 16,
     ruleDuration: 16,
     level1SafeCount: 0,
+    level1Elapsed: 0,
   };
 
   // Web Audio API synthesizer for instant, dependency-free sound effects
@@ -258,6 +259,7 @@
     state.energy = 100;
     state.level = 1;
     state.level1SafeCount = 0;
+    state.level1Elapsed = 0;
     state.activePortalIndex = 0;
     state.warpCooldown = 0;
     state.hitFlash = 0;
@@ -459,17 +461,16 @@
       if (state.level === 1) {
         state.level1SafeCount += 1;
         if (state.level1SafeCount >= 5) {
-          state.level = 2;
           state.score += 100;
-          state.timeLeft = Math.min(99, state.timeLeft + 15);
-          emitBurst(470, H / 2, "#ffbe3b", 36, 200);
-          floatingTexts.push({
-            x: 470,
-            y: H / 2 - 20,
-            text: "LEVEL 1 COMPLETE! +100",
-            color: "#ffbe3b",
-            life: 1.4,
-          });
+          state.mode = "victory";
+          emitBurst(470, H / 2, "#ffbe3b", 40, 220);
+          overlayTitle.textContent = "LEVEL 1 COMPLETE!";
+          overlayText.textContent = `Score: ${state.score}  •  Completion Time: ${state.level1Elapsed.toFixed(1)}s. You mastered the basic wormhole rules!`;
+          startBtn.textContent = "Continue to Level 2";
+          overlay.classList.add("visible");
+          updateBadgeHighlight();
+          syncHUD();
+          return;
         }
       }
 
@@ -575,6 +576,9 @@
 
     // Countdown timer
     state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.level === 1) {
+      state.level1Elapsed += dt;
+    }
     if (state.timeLeft <= 0) {
       syncHUD();
       gameOver("time");
@@ -1379,7 +1383,8 @@
       else if (e.code === "Digit2") warpToPortal(1);
       else if (e.code === "Digit3") warpToPortal(2);
     } else if (e.code === "Enter" || e.code === "Space") {
-      resetGame();
+      if (state.mode === "victory") startLevel2();
+      else resetGame();
     }
   });
 
@@ -1418,7 +1423,28 @@
     }
   });
 
-  startBtn.addEventListener("click", resetGame);
+  function startLevel2() {
+    state.mode = "playing";
+    state.level = 2;
+    state.timeLeft = Math.min(99, state.timeLeft + 15);
+    state.energy = state.maxEnergy;
+    ship.invuln = 1.0;
+    shuffleRuleAndIndicators(true);
+    floatingTexts.push({
+      x: 470,
+      y: H / 2 - 20,
+      text: "LEVEL 2 UNLOCKED!",
+      color: "#a78bfa",
+      life: 1.2,
+    });
+    overlay.classList.remove("visible");
+    syncHUD();
+  }
+
+  startBtn.addEventListener("click", () => {
+    if (state.mode === "victory") startLevel2();
+    else resetGame();
+  });
 
   requestAnimationFrame(loop);
 })();
