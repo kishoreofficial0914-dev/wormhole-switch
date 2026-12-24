@@ -43,7 +43,14 @@
     ruleDuration: 16,
     level1SafeCount: 0,
     level1Elapsed: 0,
+    powerBoost: false,
+    gravityInverted: false,
   };
+
+  const envSwitches = [
+    { id: "power", label: "POWER", key: "P", x: 280, y: 112, w: 120, h: 30, color: "#2de2e6" },
+    { id: "gravity", label: "GRAVITY", key: "G", x: 660, y: 112, w: 128, h: 30, color: "#a78bfa" },
+  ];
 
   // Web Audio API synthesizer for instant, dependency-free sound effects
   let audioCtx = null;
@@ -262,6 +269,8 @@
     state.level = 1;
     state.level1SafeCount = 0;
     state.level1Elapsed = 0;
+    state.powerBoost = false;
+    state.gravityInverted = false;
     state.activePortalIndex = 0;
     state.warpCooldown = 0;
     state.hitFlash = 0;
@@ -390,6 +399,21 @@
       [otherTypes[i], otherTypes[j]] = [otherTypes[j], otherTypes[i]];
     }
     let otherIdx = 0;
+    if (state.level >= 2) {
+      for (const sw of envSwitches) {
+        if (
+          mx >= sw.x - sw.w / 2 &&
+          mx <= sw.x + sw.w / 2 &&
+          my >= sw.y - sw.h / 2 &&
+          my <= sw.y + sw.h / 2
+        ) {
+          if (sw.id === "power") triggerPowerSwitch();
+          else triggerGravitySwitch();
+          return;
+        }
+      }
+    }
+
     for (const p of portals) {
       if (p.id === safePortalId) {
         p.indicatorIndex = state.safeRuleIndex;
@@ -406,6 +430,41 @@
     state.ruleFlash = 1;
   }
 
+  function isPortalSafe(portal) {
+    const matches = portal.indicatorIndex === state.safeRuleIndex;
+    return state.gravityInverted ? !matches : matches;
+  }
+
+  function triggerPowerSwitch() {
+    if (state.mode !== "playing" || state.level < 2) return;
+    state.powerBoost = !state.powerBoost;
+    shuffleRuleAndIndicators(true);
+    playSafeSound();
+    emitBurst(envSwitches[0].x, envSwitches[0].y, "#2de2e6", 18, 120);
+    floatingTexts.push({
+      x: envSwitches[0].x,
+      y: envSwitches[0].y - 24,
+      text: "POWER: COLORS SHIFTED!",
+      color: "#2de2e6",
+      life: 0.9,
+    });
+  }
+
+  function triggerGravitySwitch() {
+    if (state.mode !== "playing" || state.level < 2) return;
+    state.gravityInverted = !state.gravityInverted;
+    state.ruleFlash = 1;
+    playSafeSound();
+    emitBurst(envSwitches[1].x, envSwitches[1].y, "#a78bfa", 18, 120);
+    floatingTexts.push({
+      x: envSwitches[1].x,
+      y: envSwitches[1].y - 24,
+      text: state.gravityInverted ? "GRAVITY: INVERTED!" : "GRAVITY: NORMAL",
+      color: "#a78bfa",
+      life: 0.95,
+    });
+  }
+
   function selectPortal(index) {
     if (state.mode !== "playing") return;
     const target = portals[index];
@@ -413,7 +472,7 @@
 
     const prevPortal = portals[state.activePortalIndex];
     const rule = INDICATOR_TYPES[state.safeRuleIndex];
-    const isSafe = target.indicatorIndex === state.safeRuleIndex;
+    const isSafe = isPortalSafe(target);
 
     state.activePortalIndex = index;
     state.warpCooldown = 0.2;
@@ -531,6 +590,21 @@
   function update(dt) {
     state.time += dt;
 
+    if (state.level >= 2) {
+      for (const sw of envSwitches) {
+        if (
+          mx >= sw.x - sw.w / 2 &&
+          mx <= sw.x + sw.w / 2 &&
+          my >= sw.y - sw.h / 2 &&
+          my <= sw.y + sw.h / 2
+        ) {
+          if (sw.id === "power") triggerPowerSwitch();
+          else triggerGravitySwitch();
+          return;
+        }
+      }
+    }
+
     for (const p of portals) {
       p.angle += p.speed * dt;
     }
@@ -642,7 +716,22 @@
 
     // Spaceship-to-portal collision detection
     if (state.warpCooldown <= 0) {
-      for (const p of portals) {
+      if (state.level >= 2) {
+      for (const sw of envSwitches) {
+        if (
+          mx >= sw.x - sw.w / 2 &&
+          mx <= sw.x + sw.w / 2 &&
+          my >= sw.y - sw.h / 2 &&
+          my <= sw.y + sw.h / 2
+        ) {
+          if (sw.id === "power") triggerPowerSwitch();
+          else triggerGravitySwitch();
+          return;
+        }
+      }
+    }
+
+    for (const p of portals) {
         const dist = Math.hypot(ship.x - p.x, ship.y - p.y);
         if (dist < ship.radius + p.radius * 0.82) {
           const isNew = p.id !== state.activePortalIndex;
@@ -855,6 +944,21 @@
     ctx.fillRect(0, 0, W, H);
 
     // Subtle nebulae behind the right-side wormholes
+    if (state.level >= 2) {
+      for (const sw of envSwitches) {
+        if (
+          mx >= sw.x - sw.w / 2 &&
+          mx <= sw.x + sw.w / 2 &&
+          my >= sw.y - sw.h / 2 &&
+          my <= sw.y + sw.h / 2
+        ) {
+          if (sw.id === "power") triggerPowerSwitch();
+          else triggerGravitySwitch();
+          return;
+        }
+      }
+    }
+
     for (const p of portals) {
       const n = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 170);
       n.addColorStop(0, p.glow.replace("0.45", "0.14"));
@@ -965,6 +1069,21 @@
   }
 
   function drawPortals() {
+    if (state.level >= 2) {
+      for (const sw of envSwitches) {
+        if (
+          mx >= sw.x - sw.w / 2 &&
+          mx <= sw.x + sw.w / 2 &&
+          my >= sw.y - sw.h / 2 &&
+          my <= sw.y + sw.h / 2
+        ) {
+          if (sw.id === "power") triggerPowerSwitch();
+          else triggerGravitySwitch();
+          return;
+        }
+      }
+    }
+
     for (const p of portals) {
       const isActive = p.id === state.activePortalIndex;
       const pulse = 1 + Math.sin(state.time * 3.2 + p.id * 2) * 0.06;
@@ -1155,8 +1274,18 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#e8eeff";
-    const prefix = state.ruleFlash > 0.2 ? "NEW RULE:  " : "SAFE RULE:  ";
-    ctx.fillText(`${prefix}${rule.glyph} ${rule.label}  (match to survive)`, 0, -1);
+    const prefix = state.gravityInverted
+      ? "INVERTED:  AVOID "
+      : state.ruleFlash > 0.2
+      ? "NEW RULE:  "
+      : "SAFE RULE:  ";
+    ctx.fillText(
+      state.gravityInverted
+        ? `${prefix}${rule.glyph} ${rule.label}`
+        : `${prefix}${rule.glyph} ${rule.label}  (match to survive)`,
+      0,
+      -1
+    );
 
     // Subtle countdown progress bar showing how quickly indicators will rotate
     const ratio = Math.max(0, Math.min(1, state.ruleTimer / Math.max(0.1, state.ruleDuration)));
@@ -1287,6 +1416,30 @@
     ctx.fillText(`»  ${rule.glyph}  »`, 220, H - 18);
     ctx.fillText(`«  ${rule.glyph}  «`, 720, H - 18);
     ctx.restore();
+
+    // Secondary clickable switches: Power (P) & Gravity (G)
+    for (const sw of envSwitches) {
+      const isOn = sw.id === "power" ? state.powerBoost : state.gravityInverted;
+      ctx.save();
+      ctx.fillStyle = isOn ? "rgba(25, 38, 72, 0.96)" : "rgba(8, 14, 34, 0.85)";
+      ctx.strokeStyle = isOn ? "#ffffff" : sw.color;
+      ctx.lineWidth = isOn ? 2.2 : 1.5;
+      ctx.shadowColor = sw.color;
+      ctx.shadowBlur = isOn ? 14 : 6;
+      ctx.beginPath();
+      ctx.roundRect(sw.x - sw.w / 2, sw.y - sw.h / 2, sw.w, sw.h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.font = "700 10.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = isOn ? "#ffffff" : sw.color;
+      const suffix = sw.id === "gravity" ? (state.gravityInverted ? " [INV]" : " [NRM]") : "";
+      ctx.fillText(`${sw.key} · ${sw.label}${suffix}`, sw.x, sw.y + 0.5);
+      ctx.restore();
+    }
   }
 
   function drawAsteroids() {
@@ -1489,6 +1642,8 @@
       else if (e.code === "Digit1") warpToPortal(0);
       else if (e.code === "Digit2") warpToPortal(1);
       else if (e.code === "Digit3") warpToPortal(2);
+      else if (e.code === "KeyP") triggerPowerSwitch();
+      else if (e.code === "KeyG") triggerGravitySwitch();
     } else if (e.code === "Enter" || e.code === "Space") {
       if (state.mode === "victory") startLevel2();
       else resetGame();
@@ -1521,6 +1676,21 @@
     const scaleY = H / rect.height;
     const mx = (e.clientX - rect.left) * scaleX;
     const my = (e.clientY - rect.top) * scaleY;
+
+    if (state.level >= 2) {
+      for (const sw of envSwitches) {
+        if (
+          mx >= sw.x - sw.w / 2 &&
+          mx <= sw.x + sw.w / 2 &&
+          my >= sw.y - sw.h / 2 &&
+          my <= sw.y + sw.h / 2
+        ) {
+          if (sw.id === "power") triggerPowerSwitch();
+          else triggerGravitySwitch();
+          return;
+        }
+      }
+    }
 
     for (const p of portals) {
       if (Math.hypot(mx - p.x, my - p.y) <= p.radius * 1.35) {
