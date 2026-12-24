@@ -39,7 +39,8 @@
     safeRuleIndex: 0,
     lastSafePortalId: -1,
     ruleFlash: 0,
-    ruleTimer: 5.5,
+    ruleTimer: 16,
+    level1SafeCount: 0,
   };
 
   // Web Audio API synthesizer for instant, dependency-free sound effects
@@ -255,6 +256,7 @@
     state.timeLeft = 60;
     state.energy = 100;
     state.level = 1;
+    state.level1SafeCount = 0;
     state.activePortalIndex = 0;
     state.warpCooldown = 0;
     state.hitFlash = 0;
@@ -352,11 +354,12 @@
   }
 
   function shuffleRuleAndIndicators(forceNew = false) {
-    // Always pick a new rule when forced
-    let nextRule = Math.floor(Math.random() * INDICATOR_TYPES.length);
-    if (forceNew && INDICATOR_TYPES.length > 1) {
+    // Keep Level 1 simple: use only the 3 color indicators (GREEN, RED, BLUE)
+    const poolSize = state.level === 1 ? 3 : INDICATOR_TYPES.length;
+    let nextRule = Math.floor(Math.random() * poolSize);
+    if (forceNew && poolSize > 1) {
       while (nextRule === state.safeRuleIndex) {
-        nextRule = Math.floor(Math.random() * INDICATOR_TYPES.length);
+        nextRule = Math.floor(Math.random() * poolSize);
       }
     }
     state.safeRuleIndex = nextRule;
@@ -371,7 +374,9 @@
     state.lastSafePortalId = safePortalId;
 
     // Assign matching indicator ONLY to the new safe portal; others get non-matching indicators
-    const otherTypes = INDICATOR_TYPES.map((_, i) => i).filter((i) => i !== state.safeRuleIndex);
+    const otherTypes = INDICATOR_TYPES.slice(0, poolSize)
+      .map((_, i) => i)
+      .filter((i) => i !== state.safeRuleIndex);
     for (const p of portals) {
       if (p.id === safePortalId) {
         p.indicatorIndex = state.safeRuleIndex;
@@ -381,7 +386,7 @@
     }
 
     // Level 1 is a beginner-friendly tutorial with generous time to read the rule
-    state.ruleTimer = state.level === 1 ? 14 : Math.max(3.2, 6.0 - state.level * 0.45);
+    state.ruleTimer = state.level === 1 ? 16 : Math.max(3.2, 6.0 - state.level * 0.45);
     state.ruleFlash = 1;
   }
 
@@ -440,6 +445,24 @@
         color: "#34d399",
         life: 0.9,
       });
+
+      if (state.level === 1) {
+        state.level1SafeCount += 1;
+        if (state.level1SafeCount >= 5) {
+          state.level = 2;
+          state.score += 100;
+          state.timeLeft = Math.min(99, state.timeLeft + 15);
+          emitBurst(470, H / 2, "#ffbe3b", 36, 200);
+          floatingTexts.push({
+            x: 470,
+            y: H / 2 - 20,
+            text: "LEVEL 1 COMPLETE! +100",
+            color: "#ffbe3b",
+            life: 1.4,
+          });
+        }
+      }
+
       // Dynamically change the safety rule after every successful selection
       shuffleRuleAndIndicators(true);
     } else {
@@ -863,7 +886,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
@@ -1023,7 +1046,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
@@ -1127,7 +1150,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
@@ -1189,7 +1212,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "700 11px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#34d399";
-    ctx.fillText("TUTORIAL · LEVEL 1", cx, cy - 8);
+    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / 5 SAFE)`, cx, cy - 8);
 
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#e8eeff";
