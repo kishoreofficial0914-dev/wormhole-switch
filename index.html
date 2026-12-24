@@ -55,16 +55,24 @@
     <main class="canvas-wrap">
       <canvas id="gameCanvas" width="960" height="580" aria-label="Wormhole Switch game canvas"></canvas>
 
+      <div id="touchControls" class="touch-controls" role="group" aria-label="Ship movement controls">
+        <button type="button" data-key="ArrowUp" aria-label="Move ship up">▲</button>
+        <button type="button" data-key="ArrowLeft" aria-label="Move ship left">◀</button>
+        <button type="button" data-key="ArrowDown" aria-label="Move ship down">▼</button>
+        <button type="button" data-key="ArrowRight" aria-label="Move ship right">▶</button>
+      </div>
+
       <div id="overlay" class="overlay visible">
         <div class="overlay-card">
           <h2 id="overlayTitle">WORMHOLE SWITCH</h2>
           <p id="overlayText">
             Wrong picks cost 12 EN (20 on collisions); switches cost 10. Power
-            matches color, Gravity inverts the rule. Level 2: 8 safe picks. Shards
-            restore energy.
+            shifts indicator colors, and Gravity inverts safety. Level 2: 8 safe
+            picks. Shards restore energy.
           </p>
           <div class="controls-grid">
             <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+            <span class="touch-hint">Use the on-screen pad to move</span>
             <span><kbd>Space</kbd> Switch Portal</span>
             <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Warp to Portal</span>
             <span>Click a portal to jump</span>
@@ -82,7 +90,8 @@
       <span class="badge beta">2 · Beta</span>
       <span class="badge gamma">3 · Gamma</span>
       <span class="sep">|</span>
-      <span>Press <kbd>Space</kbd> to warp to the next wormhole</span>
+      <span class="desktop-hint">Press <kbd>Space</kbd> to warp to the next wormhole</span>
+      <span class="touch-hint">Tap a portal to jump</span>
     </footer>
   </div>
 

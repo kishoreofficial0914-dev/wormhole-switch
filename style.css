@@ -93,6 +93,11 @@ body {
   font-weight: 700;
   color: #fff;
   font-variant-numeric: tabular-nums;
+  transition: color 0.2s ease;
+}
+
+.stat .value.warning {
+  color: #fb7185;
 }
 
 .energy-stat {
@@ -155,6 +160,10 @@ body {
   transition: width 0.15s ease;
 }
 
+.energy-fill.warning {
+  background: linear-gradient(90deg, #fb7185, var(--gamma));
+}
+
 .canvas-wrap {
   position: relative;
   border-radius: 14px;
@@ -162,6 +171,61 @@ body {
   border: 1px solid var(--border);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(45, 226, 230, 0.08);
   background: #040712;
+}
+
+.touch-controls {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  bottom: 52px;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(2, 42px);
+  gap: 4px;
+  pointer-events: none;
+}
+
+.touch-controls button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgba(45, 226, 230, 0.6);
+  border-radius: 12px;
+  background: rgba(8, 16, 38, 0.78);
+  color: var(--text);
+  font: 700 1rem/1 "Segoe UI", system-ui, sans-serif;
+  box-shadow: 0 0 12px rgba(45, 226, 230, 0.14);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.touch-controls button:active,
+.touch-controls button.pressed {
+  background: rgba(45, 226, 230, 0.38);
+  box-shadow: 0 0 18px rgba(45, 226, 230, 0.48);
+}
+
+.touch-controls [data-key="ArrowUp"] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch-controls [data-key="ArrowLeft"] {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.touch-controls [data-key="ArrowDown"] {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.touch-controls [data-key="ArrowRight"] {
+  grid-column: 3;
+  grid-row: 2;
 }
 
 canvas {
@@ -174,6 +238,7 @@ canvas {
 
 .overlay {
   position: absolute;
+  z-index: 2;
   inset: 0;
   display: flex;
   align-items: center;
@@ -263,6 +328,16 @@ button#startBtn:hover {
   box-shadow: 0 0 28px rgba(45, 226, 230, 0.7);
 }
 
+button#startBtn:focus-visible,
+.touch-controls button:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.touch-hint {
+  display: none;
+}
+
 .footer-hint {
   display: flex;
   flex-wrap: wrap;
@@ -310,13 +385,28 @@ button#startBtn:hover {
 }
 
 @media (max-width: 760px) {
+  .touch-controls {
+    display: grid;
+  }
+
+  .desktop-hint {
+    display: none;
+  }
+
+  .touch-hint {
+    display: inline;
+  }
+
   .overlay {
+    position: fixed;
+    z-index: 10;
+    inset: 0;
     overflow-y: auto;
-    padding: 8px 0;
+    padding: 8px;
   }
 
   .overlay-card {
-    max-height: calc(100% - 16px);
+    max-height: calc(100vh - 16px);
     overflow-y: auto;
     padding: 12px;
   }
@@ -342,5 +432,29 @@ button#startBtn:hover {
   button#startBtn {
     padding: 7px 20px;
     font-size: 0.8rem;
+  }
+}
+
+@media (max-height: 560px) {
+  html,
+  body {
+    height: auto;
+    min-height: 100%;
+    overflow-y: auto;
+  }
+
+  body {
+    min-height: 100vh;
+    padding-block: 10px;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

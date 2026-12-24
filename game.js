@@ -1,6 +1,7 @@
 (() => {
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
+  const touchControls = document.getElementById("touchControls");
 
   const scoreEl = document.getElementById("scoreValue");
   const timerEl = document.getElementById("timerValue");
@@ -120,6 +121,13 @@
   }
 
   const keys = new Set();
+
+  function clearInputs() {
+    keys.clear();
+    touchControls.querySelectorAll("button.pressed").forEach((button) => {
+      button.classList.remove("pressed");
+    });
+  }
 
   // Three visually distinct wormhole portals aligned vertically on the right
   const portals = [
@@ -307,7 +315,7 @@
     state.incorrectSelections = 0;
     state.powerBoost = false;
     state.gravityInverted = false;
-    keys.clear();
+    clearInputs();
     portals.forEach((portal, index) => {
       portal.angle = initialPortalAngles[index];
     });
@@ -352,6 +360,9 @@
     elapsedEl.textContent = `${elapsedMinutes}:${displayedSeconds}`;
     energyEl.textContent = String(Math.round(state.energy));
     energyFillEl.style.width = `${Math.max(0, Math.min(100, (state.energy / state.maxEnergy) * 100))}%`;
+    timerEl.classList.toggle("warning", state.timeLeft <= 10);
+    energyEl.classList.toggle("warning", state.energy <= 25);
+    energyFillEl.classList.toggle("warning", state.energy <= 25);
     objectiveEl.textContent = `${state.level2SafeCount}/${LEVEL2_SAFE_TARGET}`;
     objectiveStatEl.hidden = state.level !== 2;
     levelEl.textContent = String(state.level);
@@ -493,11 +504,14 @@
     return state.gravityInverted ? !matches : matches;
   }
 
-  function getIndicatorColor(indicatorIndex) {
-    const colorIndex = state.powerBoost
+  function getVisibleIndicatorIndex(indicatorIndex) {
+    return state.powerBoost
       ? (indicatorIndex + 1) % getIndicatorPoolSize()
       : indicatorIndex;
-    return INDICATOR_TYPES[colorIndex].color;
+  }
+
+  function getIndicatorColor(indicatorIndex) {
+    return INDICATOR_TYPES[getVisibleIndicatorIndex(indicatorIndex)].color;
   }
 
   function triggerPowerSwitch() {
@@ -591,20 +605,10 @@
         life: 0.9,
       });
 
-      if (state.level === 1) {
-        state.level1SafeCount += 1;
-        if (state.level1SafeCount >= LEVEL1_SAFE_TARGET) {
-          state.score += 100;
-          state.mode = "level1Victory";
-          emitBurst(470, H / 2, "#ffbe3b", 40, 220);
-          overlayTitle.textContent = "LEVEL 1 COMPLETE!";
-          overlayText.textContent = `Score: ${state.score}  •  Completion Time: ${state.level1Elapsed.toFixed(1)}s. You mastered the basic wormhole rules!`;
-          startBtn.textContent = "Continue to Level 2";
-          overlay.classList.add("visible");
-          updateBadgeHighlight();
-          syncHUD();
-          return;
-        }
+      if (state.level === 1 && recordLevel1SafeSelection()) {
+        updateBadgeHighlight();
+        syncHUD();
+        return;
       }
 
       if (state.level === 2 && recordLevel2SafeSelection()) {
@@ -655,6 +659,7 @@
 
   function gameOver(reason) {
     state.mode = "gameOver";
+    clearInputs();
     overlayTitle.textContent = reason === "time" ? "TIME UP" : "OUT OF ENERGY";
     overlayText.textContent = `Score: ${state.score}  •  Level ${state.level} reached. Ready to launch again?`;
     startBtn.textContent = "Play Again";
@@ -666,11 +671,27 @@
     if (state.level2SafeCount < LEVEL2_SAFE_TARGET) return false;
 
     state.mode = "gameVictory";
+    clearInputs();
     overlayTitle.textContent = "LEVEL 2 COMPLETE!";
     overlayText.textContent = `Score: ${state.score}  •  Safe selections: ${LEVEL2_SAFE_TARGET}/${LEVEL2_SAFE_TARGET}. You mastered the changing indicators and energy switches!`;
     startBtn.textContent = "Play Again";
     overlay.classList.add("visible");
     syncHUD();
+    return true;
+  }
+
+  function recordLevel1SafeSelection() {
+    state.level1SafeCount += 1;
+    if (state.level1SafeCount < LEVEL1_SAFE_TARGET) return false;
+
+    state.score += 100;
+    state.mode = "level1Victory";
+    clearInputs();
+    emitBurst(470, H / 2, "#ffbe3b", 40, 220);
+    overlayTitle.textContent = "LEVEL 1 COMPLETE!";
+    overlayText.textContent = `Score: ${state.score}  •  Completion Time: ${state.level1Elapsed.toFixed(1)}s. You mastered the basic wormhole rules!`;
+    startBtn.textContent = "Continue to Level 2";
+    overlay.classList.add("visible");
     return true;
   }
 
@@ -697,12 +718,13 @@
       if (travelBeams[i].life <= 0) travelBeams.splice(i, 1);
     }
 
+    const particleDrag = Math.pow(0.96, dt * 60);
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= 0.96;
-      pt.vy *= 0.96;
+      pt.vx *= particleDrag;
+      pt.vy *= particleDrag;
       pt.life -= dt;
       if (pt.life <= 0) particles.splice(i, 1);
     }
@@ -789,12 +811,11 @@
     if (ship.invuln > 0) ship.invuln = Math.max(0, ship.invuln - dt);
 
     // Spaceship-to-portal collision detection
-    let level2Complete = false;
+    let levelComplete = false;
     if (state.warpCooldown <= 0) {
       for (const p of portals) {
         const dist = Math.hypot(ship.x - p.x, ship.y - p.y);
         if (dist < ship.radius + p.radius * 0.82) {
-          const isNew = p.id !== state.activePortalIndex;
           state.activePortalIndex = p.id;
           state.warpCooldown = 0.55;
           state.shake = 6;
@@ -816,9 +837,8 @@
               color: "#34d399",
               life: 0.95,
             });
-            if (state.level === 2) {
-              level2Complete = recordLevel2SafeSelection();
-            }
+            if (state.level === 1) levelComplete = recordLevel1SafeSelection();
+            else if (state.level === 2) levelComplete = recordLevel2SafeSelection();
           } else {
             state.hitFlash = 0.55;
             state.shake = 10;
@@ -833,7 +853,7 @@
             if (!spendEnergy(PORTAL_COLLISION_ENERGY_COST)) return;
           }
 
-          if (!level2Complete) shuffleRuleAndIndicators(true);
+          if (!levelComplete) shuffleRuleAndIndicators(true);
 
           // Warp ship back to left launch zone aligned with the entered portal
           ship.x = 115;
@@ -842,8 +862,9 @@
           ship.vy = 0;
           ship.angle = 0;
           emitBurst(ship.x, ship.y, p.color, 20, 140);
-          if (level2Complete) {
+          if (levelComplete) {
             updateBadgeHighlight();
+            syncHUD();
             return;
           }
           break;
@@ -1201,9 +1222,9 @@
       ctx.fillText(isActive ? `${p.name} · SELECTED` : p.name, 0, r + 18);
 
       // Changing indicator badge above each wormhole
-      const ind = INDICATOR_TYPES[p.indicatorIndex];
       const isSafe = isPortalSafe(p);
-      const indicatorColor = getIndicatorColor(p.indicatorIndex);
+      const ind = INDICATOR_TYPES[getVisibleIndicatorIndex(p.indicatorIndex)];
+      const indicatorColor = ind.color;
       const by = -r - 22;
       ctx.fillStyle = "rgba(4, 7, 18, 0.88)";
       ctx.strokeStyle = isSafe ? "#34d399" : indicatorColor;
@@ -1234,36 +1255,6 @@
 
       ctx.restore();
     }
-  }
-
-  function drawTutorialCard() {
-    if (state.mode !== "level1") return;
-    const rule = INDICATOR_TYPES[state.safeRuleIndex];
-    const cx = 470;
-    const cy = H - 46;
-    ctx.save();
-    ctx.fillStyle = "rgba(8, 16, 38, 0.88)";
-    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(cx - 255, cy - 22, 510, 44, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "700 11px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#34d399";
-    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / ${LEVEL1_SAFE_TARGET} SAFE)`, cx, cy - 8);
-
-    ctx.font = "600 11.5px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#e8eeff";
-    ctx.fillText(
-      `Find the wormhole showing ${rule.glyph} ${rule.label}, then click it or press 1, 2, or 3!`,
-      cx,
-      cy + 9
-    );
-    ctx.restore();
   }
 
   function drawSafetyRuleBanner() {
@@ -1343,36 +1334,6 @@
       ctx.fill();
       ctx.restore();
     }
-  }
-
-  function drawTutorialCard() {
-    if (state.mode !== "level1") return;
-    const rule = INDICATOR_TYPES[state.safeRuleIndex];
-    const cx = 470;
-    const cy = H - 46;
-    ctx.save();
-    ctx.fillStyle = "rgba(8, 16, 38, 0.88)";
-    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(cx - 255, cy - 22, 510, 44, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "700 11px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#34d399";
-    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / ${LEVEL1_SAFE_TARGET} SAFE)`, cx, cy - 8);
-
-    ctx.font = "600 11.5px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#e8eeff";
-    ctx.fillText(
-      `Find the wormhole showing ${rule.glyph} ${rule.label}, then click it or press 1, 2, or 3!`,
-      cx,
-      cy + 9
-    );
-    ctx.restore();
   }
 
   function drawHazardsAndEnvIndicators() {
@@ -1473,36 +1434,6 @@
     }
   }
 
-  function drawTutorialCard() {
-    if (state.mode !== "level1") return;
-    const rule = INDICATOR_TYPES[state.safeRuleIndex];
-    const cx = 470;
-    const cy = H - 46;
-    ctx.save();
-    ctx.fillStyle = "rgba(8, 16, 38, 0.88)";
-    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(cx - 255, cy - 22, 510, 44, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "700 11px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#34d399";
-    ctx.fillText(`TUTORIAL · LEVEL 1  (${state.level1SafeCount} / ${LEVEL1_SAFE_TARGET} SAFE)`, cx, cy - 8);
-
-    ctx.font = "600 11.5px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#e8eeff";
-    ctx.fillText(
-      `Find the wormhole showing ${rule.glyph} ${rule.label}, then click it or press 1, 2, or 3!`,
-      cx,
-      cy + 9
-    );
-    ctx.restore();
-  }
-
   function drawShip() {
     if (ship.invuln > 0 && Math.floor(state.time * 16) % 2 === 0) return;
 
@@ -1510,10 +1441,11 @@
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
 
+    const flameLength = 24 + Math.sin(state.time * 42) * 3;
     ctx.fillStyle = "rgba(45, 226, 230, 0.7)";
     ctx.beginPath();
     ctx.moveTo(-14, -5);
-    ctx.lineTo(-24 - Math.random() * 6, 0);
+    ctx.lineTo(-flameLength, 0);
     ctx.lineTo(-14, 5);
     ctx.closePath();
     ctx.fill();
@@ -1576,8 +1508,8 @@
   function render() {
     ctx.save();
     if (state.shake > 0) {
-      const dx = (Math.random() - 0.5) * state.shake;
-      const dy = (Math.random() - 0.5) * state.shake;
+      const dx = Math.sin(state.time * 48) * state.shake;
+      const dy = Math.cos(state.time * 41) * state.shake;
       ctx.translate(dx, dy);
     }
 
@@ -1635,14 +1567,15 @@
       e.preventDefault();
     }
     keys.add(e.code);
+    if (e.repeat) return;
 
     if (isPlaying()) {
       if (e.code === "Space") switchNextPortal();
       else if (e.code === "Digit1") warpToPortal(0);
       else if (e.code === "Digit2") warpToPortal(1);
       else if (e.code === "Digit3") warpToPortal(2);
-      else if (e.code === "KeyP" && !e.repeat) triggerPowerSwitch();
-      else if (e.code === "KeyG" && !e.repeat) triggerGravitySwitch();
+      else if (e.code === "KeyP") triggerPowerSwitch();
+      else if (e.code === "KeyG") triggerGravitySwitch();
     } else if (e.code === "Enter" || e.code === "Space") {
       handleOverlayAction();
     }
@@ -1650,6 +1583,29 @@
 
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
+  });
+
+  function releaseTouchControl(e) {
+    const button = e.target.closest("button[data-key]");
+    if (!button) return;
+    keys.delete(button.dataset.key);
+    button.classList.remove("pressed");
+  }
+
+  touchControls.addEventListener("pointerdown", (e) => {
+    const button = e.target.closest("button[data-key]");
+    if (!button) return;
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    keys.add(button.dataset.key);
+    button.classList.add("pressed");
+  });
+  touchControls.addEventListener("pointerup", releaseTouchControl);
+  touchControls.addEventListener("pointercancel", releaseTouchControl);
+  touchControls.addEventListener("lostpointercapture", releaseTouchControl);
+  window.addEventListener("blur", clearInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearInputs();
   });
 
   canvas.addEventListener("click", (e) => {
@@ -1685,6 +1641,7 @@
 
   function startLevel2() {
     state.mode = "level2";
+    clearInputs();
     state.level = 2;
     state.level2SafeCount = 0;
     state.timeLeft = Math.min(99, state.timeLeft + 15);
